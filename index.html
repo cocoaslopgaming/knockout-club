@@ -105,6 +105,7 @@ const CHARS=[
   spDesc:'Charges forward with a monster hook.',
   sp2:'roar',sp2Name:'STUNNER',
   sp2Desc:'Head-roar dazes the rival up close.',
+  super:'megahook',superName:'MEGA MACK DOWN',
   skin:'#c68863',trunk:'#b32626',glove:'#e04343',gear:'#7a1a1a',accent:'#e04343',
   hair:'#d42a2a',hairStyle:'mohawk',gearOn:false,beard:false,
   shirt:'bare',shirtCol:'#c68863',pant:'band',bandCol:'#1c1713',
@@ -114,6 +115,7 @@ const CHARS=[
   spDesc:'Next 3 punches land way faster and way harder.',
   sp2:'phantom',sp2Name:'PHANTOM STEP',
   sp2Desc:'Backdash with invincibility frames.',
+  super:'timeslip',superName:'TIME SLIP',
   skin:'#e8b48c',trunk:'#7a3fd1',glove:'#a05df0',gear:'#4a2580',accent:'#a05df0',
   hair:'#f0d060',hairStyle:'ponytail',gearOn:false,beard:false,
   shirt:'tank',shirtCol:'#8a4fe0',pant:'stripe',bandCol:'#ffffff',
@@ -123,6 +125,7 @@ const CHARS=[
   spDesc:'Hardens up: 70% damage reduction for 4s.',
   sp2:'secondwind',sp2Name:'SECOND WIND',
   sp2Desc:'Recover 22 health on the spot.',
+  super:'meteor',superName:'METEOR SLAM',
   skin:'#d9a077',trunk:'#2f6d3a',glove:'#3fa355',gear:'#1d4523',accent:'#3fa355',
   hair:'#4a3826',hairStyle:'crop',gearOn:true,beard:true,
   shirt:'tank',shirtCol:'#2f6d3a',pant:'plain',bandCol:'#12241a',
@@ -132,6 +135,7 @@ const CHARS=[
   spDesc:'Coats gloves: next hits poison the rival.',
   sp2:'leech',sp2Name:'SERPENT LEECH',
   sp2Desc:'Next hits steal health back.',
+  super:'storm',superName:'SNAKE STORM',
   skin:'#e0c09a',trunk:'#c78a1e',glove:'#f0b429',gear:'#8a5f10',accent:'#f0b429',
   hair:'#191922',hairStyle:'bun',gearOn:false,beard:false,
   shirt:'vest',shirtCol:'#b87f1a',pant:'dots',bandCol:'#5a3c08',
@@ -141,6 +145,7 @@ const CHARS=[
   spDesc:'Fires a shockwave fist across the ring.',
   sp2:'overhand',sp2Name:'OVERHAND',
   sp2Desc:'Slow looping hook, guaranteed knockdown.',
+  super:'barrage',superName:'CANNON BARRAGE',
   skin:'#b97a54',trunk:'#245a8a',glove:'#3f8ae0',gear:'#123a5a',accent:'#3f8ae0',
   hair:'#3a2a1a',hairStyle:'bandana',gearOn:false,beard:false,
   shirt:'bare',shirtCol:'#b97a54',pant:'stripe',bandCol:'#0e2a44',
@@ -150,6 +155,7 @@ const CHARS=[
   spDesc:'Eat a hit, auto-counter with a stun strike.',
   sp2:'smoke',sp2Name:'SMOKE OUT',
   sp2Desc:'Vanish to the far side, briefly untouchable.',
+  super:'thousand',superName:'THOUSAND HANDS',
   skin:'#d8b894',trunk:'#5a5a6a',glove:'#c0c0d0',gear:'#2a2a3a',accent:'#c0c0d0',
   hair:'#20202a',hairStyle:'mask',gearOn:false,beard:false,
   shirt:'vest',shirtCol:'#3a3a4a',pant:'plain',bandCol:'#15151d',
@@ -159,6 +165,7 @@ const CHARS=[
   spDesc:'4s of +40% speed and +25% damage.',
   sp2:'sweep',sp2Name:'FLOOR SWEEP',
   sp2Desc:'Low sweep, knocks down if unblocked.',
+  super:'dozer',superName:'BULL DOZER',
   skin:'#caa06a',trunk:'#c05a2a',glove:'#e07a3f',gear:'#6a3416',accent:'#e07a3f',
   hair:'#8a6a4a',hairStyle:'afro',gearOn:false,beard:false,
   shirt:'tank',shirtCol:'#a04a2a',pant:'check',bandCol:'#3a2413',
@@ -168,6 +175,7 @@ const CHARS=[
   spDesc:'Spin stun dazes the rival up close.',
   sp2:'stone',sp2Name:'HANDS OF STONE',
   sp2Desc:'Parry stance stuns whoever hits you.',
+  super:'finale',superName:'DISCO FINALE',
   skin:'#8a5a3a',trunk:'#2aa0a0',glove:'#3fd0d0',gear:'#0e5a5a',accent:'#3fd0d0',
   hair:'#1a1a22',hairStyle:'flat',gearOn:false,beard:false,
   shirt:'vest',shirtCol:'#2a8a8a',pant:'dots',bandCol:'#0e3a3a',
@@ -198,6 +206,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyW'||e.code==='ArrowUp'){if(inRound())tryHop(player)}
   if(e.code==='KeyE'||e.code==='KeyL'){if(inRound())trySpecial(player,1)}
   if(e.code==='KeyQ'){if(inRound())trySpecial(player,2)}
+  if(e.code==='KeyR'){if(inRound())trySuper(player)}
   if(e.code==='KeyJ'){if(inRound())tryPunch(player,'jab')}
   if(e.code==='KeyK'){if(inRound())tryPunch(player,'heavy')}
   if(e.code==='KeyP'||e.code==='Escape'){if(screen==='fight')togglePause()}
@@ -232,6 +241,7 @@ function pressTouchBtn(id){
   else if(id==='heavy')tryPunch(player,'heavy');
   else if(id==='sp')trySpecial(player,1);
   else if(id==='sp2')trySpecial(player,2);
+  else if(id==='sup')trySuper(player);
   else if(id==='block')touchCtl.block=true;
 }
 function releaseTouchBtn(id){if(id==='block')touchCtl.block=false}
@@ -282,6 +292,7 @@ function drawTouchChrome(){
     {id:'block',x:742,y:452,r:36,label:'BLK'},
     {id:'sp',x:742,y:340,r:34,label:'SP1'},
     {id:'sp2',x:664,y:452,r:30,label:'SP2'},
+    {id:'sup',x:664,y:340,r:30,label:'SUP'},
   ];
   ctx.save();
   if(touchCtl.id!==null){
@@ -317,6 +328,7 @@ function makeFighter(charIdx,x,facing,isAI){
     hurtT:0,invulnT:0,downT:0,ko:false,
     armorT:0,venomT:0,poisonT:0,poisonTick:0,flurry:0,rushHit:false,
     cd1:0,cd2:0,buffT:0,leechT:0,combo:0,comboT:0,hitsLanded:0,dmgDealt:0,
+    meter:0,stateT:0,slowT:0,superFlag:false,
     aiT:0.5,aiMove:0,aiBlockT:0,
     flashT:0,
   };
@@ -381,14 +393,14 @@ function trySpecial(f,slot){
   else if(sp==='leech'){f.leechT=6;sfxPoison();banner(f.char.spName+'!')}
   else if(sp==='cannon'){
     projectiles.push({x:f.x+f.facing*34,y:FLOOR-f.y-84,vx:f.facing*430,
-      owner:f,dmg:9+f.char.power*0.9,life:1.7,t:0});
+      owner:f,dmg:9+f.char.power*0.9,life:1.7,t:0,delay:0});
     sfxHeavy();banner(f.char.spName+'!')}
   else if(sp==='overhand'){
     f.state='punch';f.t=0;
     f.punch={type:'heavy',t:0,hitDone:false,windup:0.5,active:0.1,recover:0.45,
       reach:126,dmg:(9+f.char.power*1.5)*1.7,kd:true};
     sfxWhiff();banner(f.char.spName+'!')}
-  else if(sp==='counter'){f.state='counter';f.t=1.6;
+  else if(sp==='counter'){f.state='counter';f.t=1.6;f.stateT=0;
     addParts(f.x,FLOOR-f.y-70,10,'#ffd23f',120);sfxArmor();banner(f.char.spName+'!')}
   else if(sp==='smoke'){
     addParts(f.x,FLOOR-f.y-60,14,'#9aa3c9',150);
@@ -412,12 +424,51 @@ function trySpecial(f,slot){
       addParts(foe.x,FLOOR-foe.y-110,10,'#3fd0d0',150);sfxFlurry();
     }else{sfxWhiff();banner('whiff...')}
   }
-  else if(sp==='stone'){f.state='parry';f.t=1.5;
+  else if(sp==='stone'){f.state='parry';f.t=1.5;f.stateT=0;
     addParts(f.x,FLOOR-f.y-70,10,'#9adcf0',120);sfxBlock();banner(f.char.spName+'!')}
+}
+function trySuper(f){
+  if(!canAct(f)||f.y>0)return;
+  if(f.meter<100)return;
+  f.meter=0;
+  const foe=f===player?enemy:player;
+  const dist=Math.abs(foe.x-f.x);
+  const alive=foe.state!=='down'&&foe.state!=='ko';
+  addText(f.x,FLOOR-175,f.char.superName+'!!',22,'#ffd23f');
+  addParts(f.x,FLOOR-f.y-70,22,'#ffd23f',220);
+  shake=Math.max(shake,10);hitstop=Math.max(hitstop,0.12);sfxKO();
+  const id=f.char.super;
+  if(id==='megahook'){
+    if(dist<160&&alive)applyHit(f,foe,{type:'heavy',reach:165,dmg:(9+f.char.power*1.5)*2.2,kd:true});
+  }else if(id==='timeslip'){
+    if(alive){foe.slowT=2.5;addParts(foe.x,FLOOR-foe.y-80,14,'#a05df0',160);
+      addText(foe.x,FLOOR-170,'SLOWED!',16,'#a05df0')}
+    f.flurry=5;
+  }else if(id==='meteor'){
+    f.armorT=1.5;shake=14;
+    if(dist<140&&alive)applyHit(f,foe,{type:'heavy',reach:145,dmg:(9+f.char.power*1.5)*1.6,kd:true});
+  }else if(id==='storm'){
+    if(alive){foe.poisonT=6;foe.poisonTick=0;
+      applyHit(f,foe,{type:'heavy',reach:140,dmg:(9+f.char.power*1.5)*1.0})}
+    f.leechT=6;
+  }else if(id==='barrage'){
+    for(let i=0;i<3;i++)projectiles.push({x:f.x+f.facing*34,y:FLOOR-f.y-84,vx:f.facing*430,
+      owner:f,dmg:7+f.char.power*0.7,life:1.8,t:0,delay:i*0.13});
+  }else if(id==='thousand'){
+    f.state='counter';f.t=2.4;f.stateT=0;f.flurry=5;
+  }else if(id==='dozer'){
+    f.state='special';f.t=0;f.rushHit=false;f.superFlag=true;
+  }else if(id==='finale'){
+    if(alive){
+      applyHit(f,foe,{type:'heavy',reach:150,dmg:(9+f.char.power*1.5)*1.2});
+      if(foe.hp>0&&!foe.ko){foe.state='stun';foe.t=1.6;foe.punch=null}
+      addParts(foe.x,FLOOR-foe.y-90,18,'#3fd0d0',200);
+    }
+  }
 }
 
 // ---------- combat ----------
-let hitstop=0,shake=0;
+let hitstop=0,shake=0,slowmoT=0;
 const parts=[],floats=[];const projectiles=[];
 function addText(x,y,s,size,color){floats.push({x,y,s,size,color,t:1.1})}
 function addParts(x,y,n,color,spd){
@@ -444,9 +495,11 @@ function applyHit(att,def,p){
   }
   // parry stance: eat nothing, stun the attacker
   if(def.state==='parry'){
+    const perfect=def.stateT<0.2;
     def.state='idle';
-    addText(def.x,FLOOR-165,'PARRY!',20,'#9adcf0');
-    att.state='stun';att.t=0.9;att.punch=null;
+    addText(def.x,FLOOR-165,perfect?'PERFECT PARRY!':'PARRY!',20,'#9adcf0');
+    att.state='stun';att.t=perfect?1.4:0.9;att.punch=null;
+    def.meter=Math.min(100,def.meter+(perfect?20:8));
     sfxBlock();addParts(def.x,FLOOR-def.y-90,12,'#9adcf0',180);
     shake=Math.max(shake,6);
     return;
@@ -465,13 +518,15 @@ function applyHit(att,def,p){
     addText(hx,hy-20,Math.round(dmg)+'',13,'#9adcf0');
     if(def.sta<=0){def.sta=0;def.state='hurt';def.t=1.1;def.hurtT=1.1;
       addText(def.x,FLOOR-160,'GUARD BREAK!',18,'#ffd23f');shake=Math.max(shake,8)}
-    def.hp-=dmg;att.dmgDealt+=dmg;   // chip damage: guard slows, never stops
+    def.hp-=dmg;att.dmgDealt+=dmg;def.meter=Math.min(100,def.meter+2);   // chip damage: guard slows, never stops
     if(def.hp<=0){def.hp=0;koFighter(def,att);return}
     hitstop=Math.max(hitstop,0.03);
     return;
   }
   if(def.armorT>0)dmg*=0.3;
+  if(att.combo>2)dmg*=Math.max(0.5,1-0.1*(att.combo-2)); // combo damage scaling
   def.hp-=dmg;att.dmgDealt+=dmg;
+  att.meter=Math.min(100,att.meter+6);def.meter=Math.min(100,def.meter+3);
   if(att.leechT>0){att.leechT--;
     att.hp=Math.min(att.maxhp,att.hp+dmg*0.6);
     addParts(att.x,FLOOR-att.y-80,6,'#8fe08f',100);
@@ -498,7 +553,7 @@ function knockDown(def){
 }
 function koFighter(def,att){
   def.ko=true;def.state='ko';
-  sfxKO();shake=16;hitstop=0.25;
+  sfxKO();shake=16;hitstop=0.25;slowmoT=1.1;
   addParts(def.x,FLOOR-90,24,'#ffd23f',280);
   endRound(att===player?'you':'ai','KO');
 }
@@ -535,6 +590,7 @@ function updateFighter(f,foe,dt,controllable){
     return;
   }
   if(f.state==='counter'||f.state==='parry'){
+    f.stateT+=dt;
     f.t-=dt;if(f.t<=0)f.state='idle';
     return;
   }
@@ -558,10 +614,11 @@ function updateFighter(f,foe,dt,controllable){
     if(dist>86&&f.t<0.55){f.x+=dir*430*dt;f.x=clamp(f.x,70,W-70)}
     else if(!f.rushHit){
       f.rushHit=true;
-      resolveHit(f,foe,{type:'heavy',reach:120,dmg:(12+f.char.power*1.8)*rand(0.9,1.1)});
-      knockCheckRush(f,foe);
+      resolveHit(f,foe,{type:'heavy',reach:120,dmg:(12+f.char.power*1.8)*rand(0.9,1.1)*(f.superFlag?1.5:1)});
+      if(f.superFlag){if(foe.hp>0&&!foe.ko&&foe.state!=='down')knockDown(foe)}
+      else knockCheckRush(f,foe);
     }
-    if(f.t>0.7){f.state='idle'}
+    if(f.t>0.7){f.state='idle';f.superFlag=false}
     return;
   }
   function knockCheckRush(a,d){if(d.hp>0&&!d.ko&&d.state!=='down'&&Math.random()<0.5)knockDown(d)}
@@ -606,7 +663,7 @@ function aiThink(f,foe,dt){
     else if(r<0.55)tryPunch(f,'heavy');
     else if(r<0.68){f.aiBlockT=0.55}
     else if(r<0.82)f.aiMove=(foe.x>f.x?-1:1);
-    else if(r<0.9)trySpecial(f,Math.random()<0.5?1:2);
+    else if(r<0.9){if(f.meter>=100&&Math.random()<0.4)trySuper(f);else trySpecial(f,Math.random()<0.5?1:2)}
     else f.aiMove=0;
   }
 }
@@ -670,9 +727,10 @@ function updateFight(dt){
   }
   if(F.phase==='fight'){
     F.flashT=Math.max(0,F.flashT-dt);
+    player.slowT=Math.max(0,player.slowT-dt);enemy.slowT=Math.max(0,enemy.slowT-dt);
     aiThink(enemy,player,dt);
-    updateFighter(player,enemy,dt,true);
-    updateFighter(enemy,player,dt,true);
+    updateFighter(player,enemy,dt*(player.slowT>0?0.45:1),true);
+    updateFighter(enemy,player,dt*(enemy.slowT>0?0.45:1),true);
     // separate bodies
     const dx=enemy.x-player.x;
     if(Math.abs(dx)<46&&player.y<=4&&enemy.y<=4){
@@ -682,6 +740,7 @@ function updateFight(dt){
     }
     // projectiles
     for(let i=projectiles.length-1;i>=0;i--){const pr=projectiles[i];
+      if(pr.delay>0){pr.delay-=dt;continue}
       pr.t+=dt;pr.x+=pr.vx*dt;
       const pfoe=pr.owner===player?enemy:player;
       if(pr.t>pr.life||pr.x<40||pr.x>W-40){projectiles.splice(i,1);continue}
@@ -1072,6 +1131,11 @@ function drawHUD(){
   // stamina
   drawBar(40,52,260,9,player.sta/player.maxsta,0,'#5a8ae0');
   drawBar(W-300,52,260,9,enemy.sta/enemy.maxsta,0,'#e08a5a');
+  // super meters
+  drawBar(40,66,200,7,player.meter/100,0,player.meter>=100?'#ffd23f':'#8a6a2a');
+  txt(player.meter>=100?'[R] '+player.char.superName+' READY!':'SUPER '+Math.floor(player.meter)+'%',
+      248,70,9,player.meter>=100?'#ffd23f':'#667','left');
+  drawBar(W-240,88,200,7,enemy.meter/100,0,'#8a2a2a');
   // names
   txtShadow(player.char.name,40,76,15,'#fff','left');
   txtShadow(enemy.char.name,W-40,76,15,'#fff','right');
@@ -1238,7 +1302,7 @@ function drawTitle(){
   txt('MOUSE 1  quick jab      MOUSE 2  heavy hook',W/2,448,13,'#fff');
   txt('Best of 3 rounds — KO or outpoint the rival!',W/2,472,12,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2',W/2,496,11,'#8891b8');
-  txt('v1.3',W-16,H-14,10,'#556','right');
+  txt('v1.4',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
@@ -1328,6 +1392,7 @@ function draw(){
 
 // ---------- main loop ----------
 function step(dt){
+  if(slowmoT>0){slowmoT-=dt;dt*=0.3}
   time+=dt;
   updateFX(dt);
   if(screen==='fight'&&!paused)updateFight(dt);
@@ -1347,6 +1412,7 @@ window.GAME={
   get fight(){return fight},get player(){return player},get enemy(){return enemy},
   get pickYou(){return pickYou},get pickRival(){return pickRival},get pickArena(){return pickArena},
   get result(){return resultData},
+  get slowmo(){return slowmoT},
   tick(dt){step(dt||1/60)},
   startFight,charIdx:CHARS.length,arenaIdx:ARENAS.length,
   setPick(m,y,r,a){pickMode=m;pickYou=y;pickRival=r;pickArena=a},

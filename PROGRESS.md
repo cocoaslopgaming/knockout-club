@@ -1,0 +1,36 @@
+# KNOCKOUT CLUB — overnight progress log
+
+Single-file game: `index.html` in this repo. Live: https://cocoaslopgaming.github.io/knockout-club/
+Version tag shows in the title screen bottom-right corner.
+
+## Overnight iteration protocol (for the night-shift agent)
+1. Pick the next UNDONE batch in the Backlog below (or a polish pass if all done).
+2. Implement it in `index.html` (single file, no new dependencies, keep touch controls + `window.GAME` debug hook working).
+3. Verify before shipping:
+   - extract the `<script>` and `node --check` it
+   - headless smoke: load `http://127.0.0.1:8899/` (server may need relaunching: `python3 -m http.server 8899` in this dir, background), probe `window.GAME.errors` empty, tick frames, run a 2-3 probe test of the new feature through the GAME hook or synthetic input
+   - if anything fails: `git revert` the commit (or checkout the file back), log the failure under Backlog, move on
+4. `git add -A && git commit -m "night-N: <summary>" && git push` — GitHub Pages auto-rebuilds (~60s).
+5. Update THIS file: mark the batch DONE with a one-line summary + date.
+6. Final response = 2-4 line changelog entry for the morning digest. Keep it punchy.
+
+Guard: if `/Users/vinnie/boxing-game/.nightlock` exists and is <20 min old, another run is active — reply "skipped (lock)" and do nothing. Otherwise create the lock at start, delete at end.
+
+## DONE
+- **night-1 (2026-12-24, pre-night session):** super meter (builds on hits/blocks/perfect parries), 8 cinematic supers on `R`/SUP button (MEGA MACK DOWN, TIME SLIP enemy-slow-mo, METEOR SLAM, SNAKE STORM, CANNON BARRAGE 3-projectile stagger, THOUSAND HANDS, BULL DOZER super-dash KD, DISCO FINALE), KO slow-mo (global time scale 0.3 for 1.1s), perfect-parry window (first 0.2s = +20 meter + longer stun), combo damage scaling past 3 hits, AI uses supers when meter full. v1.4.
+
+## Backlog (next overnight batches, in order)
+- **night-2:** throws/grabs (unblockable, short range, breaks turtling) + per-fighter stun bar that triggers a free dizzy window when broken + double-tap dash forward/back.
+- **night-3:** chiptune music loop per arena (WebAudio step sequencer, guarded, mute toggle on title) + crowd hype meter (crowd bobs faster / louder bed as combo heat rises) + KO punch-cam zoom.
+- **night-4:** 4th arena MIDNIGHT SUBWAY (platform, tiled walls, fluorescent flicker, train-headlight flash on KO) + LADDER/CAREER mode: beat all 7 rivals in sequence, AI difficulty ramps each fight, record persists in localStorage.
+- **night-5:** local 2-player VERSUS mode (P2: arrows move, `,` jab `.` heavy `/` special, right-Shift block) + difficulty select on title (AI reaction time + damage multipliers).
+- **night-6:** attract mode on title (AI vs AI demo fight behind the logo) + win/loss record on character cards + PWA (manifest, hand-rolled icons, network-first service worker so installs self-update).
+- **night-7:** balance pass using probe data (hit damage/duration tables), bughunt sweep across all 8x8 matchups, touch layout tuning for small phones, README.md.
+- **polish passes:** anything still buggy or flat after the backlog; consider hit-stop feel, ring-corner drama, announcer-style SFX stings, more trunks patterns, palette swaps.
+
+## Notes for the night agent
+- The `window.GAME` hook exposes: screen, fight, player, enemy, pickYou/Rival/Arena, result, slowmo, charIdx, arenaIdx, tick(dt), startFight, setPick, setTouch, errors.
+- Headless tabs throttle rAF: drive frames with `GAME.tick(dt)`, never trust the loop.
+- Synthetic input recipes + canvas-game QA pitfalls: load the `html5-canvas-game-qa` skill.
+- Sanitizer trap: never trust echoed identifiers; verify written strings numerically.
+- Deploy check: `curl -sL https://cocoaslopgaming.github.io/knockout-club/ | grep -q "v1.<N>"` after bumping the version tag.

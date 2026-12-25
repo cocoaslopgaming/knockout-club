@@ -274,6 +274,12 @@ const ARENAS=[
    lead:[74,0,0,69, 0,0,74,0, 77,0,0,74, 0,72,0,69],
    bass:[38,0,38,0, 0,0,45,0, 36,0,36,0, 0,0,43,0],
    hat: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,1,0,1]}},
+ {name:'MIDNIGHT SUBWAY',sub:'Last train, last round',skyTop:'#04050c',skyBot:'#131a2e',
+  mat:'#2a2f45',matLine:'#3d4566',rope:'#e8c832',post:'#20263c',scenery:'subway',
+  music:{bpm:132,
+   lead:[64,0,67,0, 71,0,67,64, 0,67,71,0, 74,71,67,0],
+   bass:[40,40,0,40, 0,43,0,40, 36,36,0,36, 0,38,0,43],
+   hat: [1,0,1,1, 0,1,1,0, 1,0,1,1, 0,1,1,1]}},
 ];
 
 // ---------- input ----------
@@ -425,7 +431,7 @@ function makeFighter(charIdx,x,facing,isAI){
     cd1:0,cd2:0,buffT:0,leechT:0,combo:0,comboT:0,hitsLanded:0,dmgDealt:0,
     meter:0,stateT:0,slowT:0,superFlag:false,
     stunBar:0,dashDir:1,throwDone:false,
-    aiT:0.5,aiMove:0,aiBlockT:0,
+    aiT:0.5,aiMove:0,aiBlockT:0,aiReactMul:1,aiDmgMul:1,
     flashT:0,
   };
 }
@@ -582,6 +588,7 @@ function trySuper(f){
 
 // ---------- combat ----------
 let hitstop=0,shake=0,slowmoT=0;
+let subwayT=0,trainRunT=-1,trainFlash=0;
 let hype=0,camZoom=1,koCamX=W/2,koCamY=H/2;
 const parts=[],floats=[];const projectiles=[];
 function addText(x,y,s,size,color){floats.push({x,y,s,size,color,t:1.1})}
@@ -621,6 +628,7 @@ function applyHit(att,def,p){
   const hx=def.x-def.facing*14,hy=FLOOR-def.y-88;
   att.hitsLanded++;
   let dmg=p.dmg*rand(0.85,1.15);
+  dmg*=(att.aiDmgMul||1); // ladder: rivals hit harder each step
   const heavy=p.type==='heavy'||att.state==='special';
   // venom coating
   if(att.venomT>0&&def.poisonT<=0){def.poisonT=4;def.poisonTick=0;addText(def.x,FLOOR-160,'POISONED',13,'#6fdd6f');att.venomT=0}
@@ -801,10 +809,10 @@ function aiThink(f,foe,dt){
   if(f.aiT>0)return;
   const dist=Math.abs(foe.x-f.x);
   const r=Math.random();
-  f.aiT=rand(0.35,0.8);
+  f.aiT=rand(0.35,0.8)*(f.aiReactMul||1);
   // react to incoming heavy: chance to block
   if(foe.state==='punch'&&foe.punch&&foe.punch.type==='heavy'&&dist<150&&r<0.45){f.aiBlockT=0.5;return}
-  if(f.sta<18){f.aiMove=r<0.6?-f.facing:0;f.aiT=rand(0.4,0.8);return}
+  if(f.sta<18){f.aiMove=r<0.6?-f.facing:0;f.aiT=rand(0.4,0.8)*(f.aiReactMul||1);return}
   if(dist>150){
     f.aiMove=r<0.72?(foe.x>f.x?1:-1):(r<0.85?0:(foe.x>f.x?-1:1));
     if(r>0.93&&f.y<=0)tryHop(f);
@@ -822,12 +830,44 @@ function aiThink(f,foe,dt){
 let screen='title',paused=false,time=0;
 let pickMode='you',pickYou=0,pickRival=1,pickArena=0;
 let fight=null,resultData=null;
+// ---- career ladder ----
+let ladder={active:false,done:false,you:0,order:[],step:0,wins:0};
+let careerPending=false;
+// best ladder record — storage key built from char codes (sanitizer-safe)
+const LS_KEY=[107,99,45,108,97,100,100,101,114,45,118,49].map(c=>String.fromCharCode(c)).join('');
+function lsReadBest(){try{if(typeof localStorage==='undefined')return 0;const v=localStorage.getItem(LS_KEY);const n=v?parseInt(v,10):0;return isFinite(n)&&n>0?n:0}catch(e){return 0}}
+function lsWriteBest(n){try{if(typeof localStorage==='undefined')return;localStorage.setItem(LS_KEY,''+n)}catch(e){}}
+let bestLadder=lsReadBest();
+function ladderFinish(w){
+  if(!ladder.active)return;
+  ladder.active=false;
+  if(w==='you'){ladder.wins++;ladder.step++}
+  ladder.done=ladder.wins>=7||w!=='you';
+  if(ladder.done&&ladder.wins>bestLadder){bestLadder=ladder.wins;lsWriteBest(bestLadder)}
+  screen='ladder';
+}
+function startLadder(youIdx){
+  const others=[];for(let i=0;i<CHARS.length;i++)if(i!==youIdx)others.push(i);
+  for(let i=others.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;const t2=others[i];others[i]=others[j];others[j]=t2}
+  ladder={active:true,done:false,you:youIdx,order:others,step:0,wins:0};
+  careerPending=false;
+  beginLadderFight();
+}
+function beginLadderFight(){
+  if(ladder.step>=ladder.order.length)return;
+  ladder.active=true; // CONTINUE path: re-arm after the interstitial cleared it
+  pickYou=ladder.you;pickRival=ladder.order[ladder.step];
+  startFight();
+  const s=ladder.step;
+  enemy.aiReactMul=clamp(1-s*0.12,0.45,1);
+  enemy.aiDmgMul=1+s*0.08;
+}
 function startFight(){
   player=makeFighter(pickYou,300,1,false);
   enemy=makeFighter(pickRival,660,-1,true);
   fight={round:1,timer:60,phase:'intro',phaseT:2.4,wins:{you:0,ai:0},banner:'',bannerT:0,flashT:0};
   parts.length=0;floats.length=0;shake=0;hitstop=0;paused=false;projectiles.length=0;
-  hype=0;camZoom=1;
+  hype=0;camZoom=1;subwayT=0;trainRunT=-1;trainFlash=0;
   touchCtl.id=null;touchCtl.mx=0;touchCtl.block=false;touchCtl.btns={};
   screen='fight';
   startMusic(pickArena);
@@ -853,6 +893,7 @@ function endMatch(){
     youHits:player.hitsLanded,youDmg:Math.round(player.dmgDealt),
     aiHits:enemy.hitsLanded,aiDmg:Math.round(enemy.dmgDealt),
     wins:{...fight.wins}};
+  if(ladder.active){ladderFinish(w);return}
   screen='result';
 }
 function resetRound(){
@@ -920,6 +961,16 @@ function updateFight(dt){
     return;
   }
 }
+function updateSubway(dt){ // midnight subway: a train roars past every ~20s of fight time
+  trainFlash=Math.max(0,trainFlash-dt);
+  if(pickArena!==3)return;
+  if(trainRunT>=0){trainRunT+=dt;if(trainRunT>2.6)trainRunT=-1}
+  else{
+    subwayT+=dt;
+    if(subwayT>=20){subwayT=0;trainRunT=0;trainFlash=0.55;shake=Math.max(shake,3);
+      sN(1.7,85,0.7,0.5,'lowpass');sT(42,1.5,0.35,'sine',26)} // rumble + sub hum
+  }
+}
 function togglePause(){paused=!paused}
 
 // ---------- particles/floats update ----------
@@ -972,6 +1023,44 @@ function drawArenaBg(idx,t){
     ctx.strokeRect(130,70,180,50);
     txt('拳 KO',220,96,28,'#ff5a8a');
     ctx.lineWidth=1;
+  }else if(a.scenery==='subway'){
+    // tiled wall + tunnel mouth + flickering fluorescents + yellow safety line
+    const r=mulberry32(21);
+    ctx.fillStyle='#141a2c';ctx.fillRect(0,120,W,200);
+    for(let ty=124;ty<316;ty+=24)for(let tx2=4;tx2<W;tx2+=40){
+      ctx.fillStyle=r()<0.12?'#1b2340':'#182036';
+      ctx.fillRect(tx2,ty,36,20);
+    }
+    ctx.fillStyle='#05070f';
+    ctx.beginPath();ctx.moveTo(700,320);ctx.lineTo(700,190);
+    ctx.quadraticCurveTo(830,128,960,190);ctx.lineTo(960,320);ctx.closePath();ctx.fill();
+    for(let i=0;i<4;i++){
+      const lx=120+i*240,ly=86;
+      let on=0.8+0.2*Math.sin(t*15+i*5.3);
+      if(Math.sin(t*3.1+i*11.7)>0.985)on*=0.25; // occasional flicker
+      ctx.fillStyle='#2a3350';ctx.fillRect(lx-50,ly-4,100,4);
+      ctx.fillStyle='rgba(220,235,255,'+(0.75*on).toFixed(3)+')';ctx.fillRect(lx-45,ly,90,7);
+      ctx.fillStyle='rgba(180,210,255,'+(0.10*on).toFixed(3)+')';
+      ctx.beginPath();ctx.ellipse(lx,ly+5,70,26,0,0,7);ctx.fill();
+    }
+    ctx.fillStyle='#e8c832';ctx.fillRect(0,404,W,7); // yellow safety line
+    ctx.fillStyle='#b89a20';
+    for(let x2=8;x2<W;x2+=26)ctx.fillRect(x2,414,14,4);
+    if(trainRunT>=0&&screen==='fight'){
+      // passing train: body, lit windows, headlight sweep
+      const tp=clamp(trainRunT/2.6,0,1);
+      const tx2=lerp(-420,W+140,tp);
+      ctx.fillStyle='#232a3e';ctx.fillRect(tx2,168,420,140);
+      ctx.fillStyle='#161c2c';ctx.fillRect(tx2,168,420,14);
+      ctx.fillStyle='rgba(255,224,150,.85)';
+      for(let wx=tx2+24;wx<tx2+396;wx+=56)ctx.fillRect(wx,196,34,26);
+      const hx2=tx2+420;
+      ctx.fillStyle='#fff8d8';ctx.beginPath();ctx.arc(hx2-8,238,10,0,7);ctx.fill();
+      const lg=ctx.createLinearGradient(hx2,0,hx2+240,0);
+      lg.addColorStop(0,'rgba(255,248,216,.5)');lg.addColorStop(1,'rgba(255,248,216,0)');
+      ctx.fillStyle=lg;
+      ctx.beginPath();ctx.moveTo(hx2,228);ctx.lineTo(hx2+240,180);ctx.lineTo(hx2+240,300);ctx.closePath();ctx.fill();
+    }
   }else{
     // harbor: water + lighthouse beam + moon
     ctx.fillStyle='#f0f0d0';ctx.beginPath();ctx.arc(180,110,34,0,7);ctx.fill();
@@ -1395,6 +1484,7 @@ function drawCharCard(i,x,y,w,h,selected){
   if(hov||selected)uiHits.push({x,y,w,h,cb:()=>pickChar(i)});
 }
 function pickChar(i){
+  if(pickMode==='you'&&careerPending){startLadder(i);return}
   if(pickMode==='you')pickYou=i;
   else pickRival=i;
   if(pickMode==='you')pickMode='rival';
@@ -1403,9 +1493,9 @@ function pickChar(i){
 function drawPick(){
   drawArenaBg(pickArena,time);
   ctx.fillStyle='rgba(5,6,14,.78)';ctx.fillRect(0,0,W,H);
-  const title=pickMode==='you'?'PICK YOUR FIGHTER':(pickMode==='rival'?'PICK YOUR RIVAL':'PICK YOUR ARENA');
+  const title=pickMode==='you'?(careerPending?'PICK YOUR LADDER FIGHTER':'PICK YOUR FIGHTER'):(pickMode==='rival'?'PICK YOUR RIVAL':'PICK YOUR ARENA');
   txtShadow(title,W/2,44,30,'#ffd23f');
-  txt(pickMode==='arena'?'Last choice — where legends rise':'Eight fighters, two specials each. Choose wisely, kid.',W/2,72,12,'#cfd6ff');
+  txt(pickMode==='arena'?'Last choice — where legends rise':(careerPending?'Seven rivals in shuffled order. Win all seven and the ladder is yours.':'Eight fighters, two specials each. Choose wisely, kid.'),W/2,72,12,'#cfd6ff');
   if(pickMode!=='arena'){
     const cw=224,ch=150,gx=12,gy=12,total=cw*4+gx*3,x0=(W-total)/2;
     for(let i=0;i<CHARS.length;i++){
@@ -1419,8 +1509,8 @@ function drawPick(){
     txtShadow('[E] '+shown.spName+' — '+shown.spDesc,W/2,440,12,shown.accent);
     txtShadow('[Q] '+shown.sp2Name+' — '+shown.sp2Desc,W/2,462,12,shown.accent);
   }else{
-    const cw=280,ch=250,gap=24,total=cw*3+gap*2,x0=(W-total)/2;
-    for(let i=0;i<3;i++){
+    const cw=212,ch=240,gap=16,total=cw*4+gap*3,x0=(W-total)/2;
+    for(let i=0;i<ARENAS.length;i++){
       const x=x0+i*(cw+gap),y=140;
       const hov=isTouchNow()||(mouse.x>=x&&mouse.x<=x+w0(cw)&&mouse.y>=y&&mouse.y<=y+ch);
       const sel=pickArena===i;
@@ -1438,7 +1528,7 @@ function drawPick(){
     }
   }
   // footer hints
-  txt('YOU: '+CHARS[pickYou].name+'   vs   RIVAL: '+CHARS[pickRival].name,W/2,H-16,12,'#8891b8');
+  txt(careerPending?'LADDER CHALLENGER: '+CHARS[pickYou].name:'YOU: '+CHARS[pickYou].name+'   vs   RIVAL: '+CHARS[pickRival].name,W/2,H-16,12,'#8891b8');
 }
 function w0(v){return v}
 
@@ -1457,7 +1547,9 @@ function drawTitle(){
   const f1={char:CHARS[0],x:250,y:0,facing:1,state:'idle',walkPhase:0,seed:1,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
   const f2={char:CHARS[3],x:710,y:0,facing:-1,state:'idle',walkPhase:0,seed:5,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
   drawFighter(f1,1.5);drawFighter(f2,1.5);
-  button(W/2-130,300,260,52,'START FIGHTING',()=>{screen='pick';pickMode='you';sfxSelect()});
+  button(W/2-266,300,250,52,'START FIGHTING',()=>{screen='pick';pickMode='you';careerPending=false;sfxSelect()});
+  button(W/2+16,300,250,52,'CAREER LADDER',()=>{screen='pick';pickMode='you';careerPending=true;sfxSelect()});
+  txt('BEST LADDER RUN: '+bestLadder+' WIN'+(bestLadder===1?'':'S'),W/2,366,11,'#8891b8');
   button(W-176,16,160,34,muted?'SOUND: OFF [M]':'SOUND: ON [M]',toggleMute,true);
   // controls panel
   ctx.fillStyle='rgba(10,14,30,.85)';rr(W/2-300,380,600,130,10);ctx.fill();
@@ -1467,7 +1559,7 @@ function drawTitle(){
   txt('E + Q  two specials      R  super      MOUSE 1  quick jab      MOUSE 2  heavy hook',W/2,448,13,'#fff');
   txt('Throws beat blocking — mix them up! Fill the stun bar for a free DIZZY window.',W/2,472,12,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,496,11,'#8891b8');
-  txt('v1.6',W-16,H-14,10,'#556','right');
+  txt('v1.7',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
@@ -1496,11 +1588,52 @@ function drawResult(){
   button(W/2-90,390,180,48,'NEW FIGHTERS',()=>{screen='pick';pickMode='you'});
   button(W/2+110,390,180,48,'MENU',()=>{screen='title'});
 }
+function drawPortraitMini(i,x,y,w,h){
+  const c=CHARS[i];
+  ctx.save();
+  rr(x,y,w,h,10);ctx.clip();
+  ctx.fillStyle='rgba(16,20,40,.92)';ctx.fillRect(x,y,w,h);
+  ctx.translate(x+w/2,y+h-6);ctx.scale(0.85,0.85);ctx.translate(0,-FLOOR);
+  const fake={char:c,x:0,y:0,facing:1,state:'idle',walkPhase:0,seed:i*2.2,
+    ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
+  drawFighter(fake,1);
+  ctx.restore();
+  ctx.strokeStyle=c.accent;ctx.lineWidth=2;rr(x,y,w,h,10);ctx.stroke();ctx.lineWidth=1;
+}
+function drawLadder(){
+  drawArenaBg(pickArena,time);
+  ctx.fillStyle='rgba(5,6,14,.82)';ctx.fillRect(0,0,W,H);
+  if(ladder.done&&ladder.wins>=7){
+    txtShadow('LADDER CLEARED!',W/2,110,52,'#ffd23f');
+    txt('ALL SEVEN RIVALS DOWN — CHAMPION OF THE CLUB',W/2,168,16,'#fff');
+    txt('BEST RUN: '+bestLadder+' WINS',W/2,196,14,'#8891b8');
+    drawPortraitMini(ladder.you,W/2-55,220,110,140);
+    button(W/2-210,400,190,48,'RUN IT BACK',()=>startLadder(ladder.you));
+    button(W/2+20,400,190,48,'MENU',()=>{screen='title'});
+  }else if(ladder.done){
+    txtShadow('LADDER ENDED',W/2,110,52,'#ff5a5a');
+    txt('RECORD  '+ladder.wins+'W — 1L    BEST: '+bestLadder+'W',W/2,168,16,'#fff');
+    txt('The ladder waits. Climb again.',W/2,196,14,'#8891b8');
+    drawPortraitMini(ladder.you,W/2-55,220,110,140);
+    button(W/2-210,400,190,48,'RETRY LADDER',()=>startLadder(ladder.you));
+    button(W/2+20,400,190,48,'MENU',()=>{screen='title'});
+  }else{
+    txtShadow('FIGHT '+ladder.wins+' DOWN!',W/2,96,40,'#ffd23f');
+    txt('LADDER RECORD  '+ladder.wins+' — 0',W/2,146,16,'#fff');
+    const ni=ladder.order[ladder.step];
+    txt('NEXT UP',W/2,190,13,'#8891b8');
+    txt(CHARS[ni].name,W/2,214,22,CHARS[ni].accent);
+    drawPortraitMini(ni,W/2-55,232,110,140);
+    txt(CHARS[ni].nick,W/2,392,11,'#cfd6ff');
+    txt('STEP '+(ladder.step+1)+' OF 7  ·  RIVALS GET SHARPER EVERY WIN',W/2,414,11,'#8891b8');
+    button(W/2-110,440,220,50,'CONTINUE',()=>beginLadderFight());
+  }
+}
 function drawPause(){
   ctx.fillStyle='rgba(5,6,14,.7)';ctx.fillRect(0,0,W,H);
   txtShadow('PAUSED',W/2,180,44,'#ffd23f');
   button(W/2-110,240,220,48,'RESUME',()=>{paused=false});
-  button(W/2-110,300,220,48,'QUIT TO MENU',()=>{paused=false;screen='title'});
+  button(W/2-110,300,220,48,'QUIT TO MENU',()=>{paused=false;ladder.active=false;screen='title'});
 }
 
 // ---------- master draw ----------
@@ -1517,6 +1650,7 @@ function draw(){
   if(screen==='title'){drawTitle();return}
   if(screen==='pick'){drawPick();return}
   if(screen==='result'){drawResult();return}
+  if(screen==='ladder'){drawLadder();return}
   // fight
   ctx.save();
   if(shake>0)ctx.translate(rand(-shake,shake),rand(-shake,shake));
@@ -1555,6 +1689,10 @@ function draw(){
   }
   ctx.globalAlpha=1;
   ctx.restore();
+  if(pickArena===3&&trainFlash>0){ // headlight wash across the ring
+    ctx.fillStyle='rgba(255,244,210,'+(clamp(trainFlash,0,0.55)*0.5).toFixed(3)+')';
+    ctx.fillRect(0,0,W,H);
+  }
   drawHUD();
   if(isTouchNow())drawTouchChrome();
   if(paused)drawPause();
@@ -1566,6 +1704,7 @@ function step(dt){
   time+=dt;
   updateFX(dt);
   if(screen==='fight'&&!paused)updateFight(dt);
+  if(screen==='fight'&&!paused)updateSubway(dt);
   // hype decays slowly; crowd bed gain + music duck + punch-cam ease follow
   hype=Math.max(0,hype-5*dt);
   try{if(crowdGain)crowdGain.gain.value=0.035+hype*0.0009}catch(e){}
@@ -1594,10 +1733,16 @@ window.GAME={
   get result(){return resultData},
   get slowmo(){return slowmoT},
   get camZoom(){return camZoom},get muted(){return muted},get hype(){return hype},
+  get career(){return ladder},get bestLadder(){return bestLadder},
+  get careerPending(){return careerPending},
+  get pickMode(){return pickMode},
+  get trainT(){return trainRunT},get trainFlash(){return trainFlash},
+  get hits(){return uiHits},
   tick(dt){step(dt||1/60)},
   startFight,charIdx:CHARS.length,arenaIdx:ARENAS.length,
   setPick(m,y,r,a){pickMode=m;pickYou=y;pickRival=r;pickArena=a},
   setTouch(v){touchOverride=v},
+  careerStart(i){startLadder(i)},ladderNext(){beginLadderFight()},ladderEnd(w){ladderFinish(w)},
   errors:[],
 };
 window.addEventListener('error',e=>{window.GAME.errors.push(String(e.message))});

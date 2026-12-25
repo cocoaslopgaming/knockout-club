@@ -52,19 +52,29 @@ function txtShadow(s,x,y,size,color,align,weight){
 }
 
 // ---------- audio ----------
-let AC=null,master=null,noiseB=null;
+let AC=null,master=null,noiseB=null,crowdGain=null;
+let muted=false;
+// chiptune sequencer state
+let musicGain=null,musicIdx=0,musicStep=0,musicNextT=0,lastDuck=1;
+const midiHz=n=>440*Math.pow(2,(n-69)/12);
 function initAudio(){
-  if(AC)return;
+  if(AC){
+    if(AC.state==='suspended'){try{AC.resume()}catch(e){}}
+    if(!musicGain)startMusic(musicIdx);
+    return;
+  }
   try{
     AC=new (window.AudioContext||window.webkitAudioContext)();
-    master=AC.createGain();master.gain.value=0.5;master.connect(AC.destination);
+    master=AC.createGain();master.gain.value=muted?0:0.5;master.connect(AC.destination);
     const len=AC.sampleRate;noiseB=AC.createBuffer(1,len,AC.sampleRate);
     const d=noiseB.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
-    // crowd bed
+    // crowd bed (gain rides the hype meter)
     const src=AC.createBufferSource();src.buffer=noiseB;src.loop=true;
     const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=380;
     const g=AC.createGain();g.gain.value=0.035;
     src.connect(lp);lp.connect(g);g.connect(master);src.start();
+    crowdGain=g;
+    startMusic(typeof pickArena==='number'?pickArena:0);
   }catch(e){AC=null}
 }
 function sN(dur,freq,q,vol,type){ // filtered noise burst
@@ -98,6 +108,69 @@ const sfxArmor=()=>{sT(320,0.4,0.2,'triangle');sT(480,0.4,0.15,'triangle');sT(64
 const sfxPoison=()=>{sT(700,0.15,0.2,'sine',200);setTimeout(()=>sT(500,0.15,0.15,'sine',150),90)};
 const sfxSelect=()=>{sT(660,0.08,0.2,'square');setTimeout(()=>sT(880,0.1,0.2,'square'),70)};
 const sfxCount=(n)=>{sT(440+n*40,0.12,0.25,'square')};
+const sfxOooh=()=>{ // crowd "oooh" sting on big moments
+  if(!AC||muted)return;try{
+    const t=AC.currentTime;
+    const s=AC.createBufferSource();s.buffer=noiseB;s.loop=true;
+    const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=rand(280,520);f.Q.value=1.4;
+    const g=AC.createGain();
+    g.gain.setValueAtTime(0.001,t);
+    g.gain.exponentialRampToValueAtTime(0.13,t+0.16);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.75);
+    s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+0.8);
+  }catch(e){}
+};
+function toggleMute(){
+  muted=!muted;
+  try{if(master)master.gain.value=muted?0:0.5}catch(e){}
+  if(!muted&&AC&&musicGain){
+    try{musicGain.gain.cancelScheduledValues(AC.currentTime);musicGain.gain.value=lastDuck}
+    catch(e){}
+    musicStep=0;musicNextT=AC.currentTime+0.05;
+  }
+}
+function startMusic(idx){ // (re)start the per-arena loop; no-op without AC
+  if(!AC)return;
+  try{
+    musicIdx=idx|0;
+    if(!musicGain){musicGain=AC.createGain();musicGain.gain.value=1;musicGain.connect(master)}
+    musicGain.gain.cancelScheduledValues(AC.currentTime);musicGain.gain.value=1;
+    lastDuck=1;musicStep=0;musicNextT=AC.currentTime+0.06;
+  }catch(e){}
+}
+function musicNote(midi,dur,vol,type,when){
+  if(!AC||!musicGain)return;try{
+    const o=AC.createOscillator();o.type=type;o.frequency.value=midiHz(midi);
+    const g=AC.createGain();
+    g.gain.setValueAtTime(vol,when);g.gain.exponentialRampToValueAtTime(0.001,when+dur);
+    o.connect(g);g.connect(musicGain);o.start(when);o.stop(when+dur+0.03);
+  }catch(e){}
+}
+function musicHat(when,vol){
+  if(!AC||!musicGain)return;try{
+    const s=AC.createBufferSource();s.buffer=noiseB;
+    const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=6500;
+    const g=AC.createGain();
+    g.gain.setValueAtTime(vol,when);g.gain.exponentialRampToValueAtTime(0.001,when+0.045);
+    s.connect(f);f.connect(g);g.connect(musicGain);s.start(when);s.stop(when+0.07);
+  }catch(e){}
+}
+function updateMusic(){ // look-ahead step sequencer, driven from step()
+  if(!AC||!musicGain||muted)return;
+  try{
+    const a=ARENAS[musicIdx]||ARENAS[0];
+    const m=a&&a.music;if(!m)return;
+    const spb=60/m.bpm/4; // 16th notes
+    if(musicNextT<AC.currentTime-0.2)musicNextT=AC.currentTime+0.03; // resync after a stall
+    while(musicNextT<AC.currentTime+0.18){
+      const s=musicStep%16,when=musicNextT;
+      const ln=m.lead[s];if(ln)musicNote(ln,spb*1.7,0.05,'square',when);
+      const bn=m.bass[s];if(bn)musicNote(bn,spb*1.9,0.09,'triangle',when);
+      if(m.hat[s])musicHat(when,0.03);
+      musicNextT+=spb;musicStep++;
+    }
+  }catch(e){}
+}
 
 // ---------- data ----------
 const CHARS=[
@@ -184,11 +257,23 @@ const CHARS=[
 ];
 const ARENAS=[
  {name:'SUNSET ROOFTOP',sub:'Golden hour, concrete jungle',skyTop:'#2b1a4a',skyBot:'#ff8c42',
-  mat:'#8a5a34',matLine:'#a8734a',rope:'#e8d9b0',post:'#3a3a4a',scenery:'city'},
+  mat:'#8a5a34',matLine:'#a8734a',rope:'#e8d9b0',post:'#3a3a4a',scenery:'city',
+  music:{bpm:128,
+   lead:[76,0,72,76, 79,0,76,0, 74,76,79,0, 74,0,72,0],
+   bass:[48,0,55,0, 53,0,53,55, 50,0,50,0, 55,0,50,0],
+   hat: [1,0,1,0, 1,0,1,1, 1,0,1,0, 1,0,1,1]}},
  {name:'NEON DOJO',sub:'Electric night, paper lanterns',skyTop:'#0a0a1e',skyBot:'#1a1040',
-  mat:'#3a2a5a',matLine:'#5a4380',rope:'#ff5a8a',post:'#22223a',scenery:'dojo'},
+  mat:'#3a2a5a',matLine:'#5a4380',rope:'#ff5a8a',post:'#22223a',scenery:'dojo',
+  music:{bpm:136,
+   lead:[69,0,72,0, 76,0,72,69, 0,72,76,0, 79,0,76,72],
+   bass:[33,33,0,33, 0,36,0,33, 31,31,0,31, 0,34,0,36],
+   hat: [1,1,0,1, 1,0,1,0, 1,1,0,1, 1,0,1,1]}},
  {name:'HARBOR LIGHTS',sub:'Salt air and lighthouse beams',skyTop:'#04122a',skyBot:'#0a2a4a',
-  mat:'#2a4a5a',matLine:'#3d6a80',rope:'#9adcf0',post:'#1a2a3a',scenery:'harbor'},
+  mat:'#2a4a5a',matLine:'#3d6a80',rope:'#9adcf0',post:'#1a2a3a',scenery:'harbor',
+  music:{bpm:122,
+   lead:[74,0,0,69, 0,0,74,0, 77,0,0,74, 0,72,0,69],
+   bass:[38,0,38,0, 0,0,45,0, 36,0,36,0, 0,0,43,0],
+   hat: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,1,0,1]}},
 ];
 
 // ---------- input ----------
@@ -217,6 +302,7 @@ window.addEventListener('keydown',e=>{
     else{lastTapDir=d;lastTapT=time}
   }
   if(e.code==='KeyP'||e.code==='Escape'){if(screen==='fight')togglePause()}
+  if(e.code==='KeyM')toggleMute();
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
 });
 window.addEventListener('keyup',e=>{keys[e.code]=false});
@@ -463,6 +549,7 @@ function trySuper(f){
   addText(f.x,FLOOR-175,f.char.superName+'!!',22,'#ffd23f');
   addParts(f.x,FLOOR-f.y-70,22,'#ffd23f',220);
   shake=Math.max(shake,10);hitstop=Math.max(hitstop,0.12);sfxKO();
+  hype=Math.min(100,hype+12);if(hype>55)sfxOooh();
   const id=f.char.super;
   if(id==='megahook'){
     if(dist<160&&alive)applyHit(f,foe,{type:'heavy',reach:165,dmg:(9+f.char.power*1.5)*2.2,kd:true});
@@ -495,6 +582,7 @@ function trySuper(f){
 
 // ---------- combat ----------
 let hitstop=0,shake=0,slowmoT=0;
+let hype=0,camZoom=1,koCamX=W/2,koCamY=H/2;
 const parts=[],floats=[];const projectiles=[];
 function addText(x,y,s,size,color){floats.push({x,y,s,size,color,t:1.1})}
 function addParts(x,y,n,color,spd){
@@ -559,6 +647,8 @@ function applyHit(att,def,p){
     addParts(att.x,FLOOR-att.y-80,6,'#8fe08f',100);
     addText(att.x,FLOOR-160,'+'+Math.round(dmg*0.6),12,'#8fe08f')}
   att.combo++;att.comboT=2;
+  hype=Math.min(100,hype+(heavy?5:2)+Math.min(5,att.combo*0.8)); // crowd feeds on clean exchanges
+  if(hype>55&&(heavy||p.kd)&&Math.random()<0.5)sfxOooh();
   def.flashT=0.12;
   addParts(hx,hy,heavy?14:8,heavy?'#ffd23f':'#fff',heavy?220:150);
   addText(hx,hy-24,Math.round(dmg)+'',heavy?20:15,heavy?'#ffd23f':'#fff');
@@ -583,12 +673,15 @@ function applyHit(att,def,p){
 function knockDown(def){
   def.state='down';def.t=1.7;def.downT=1.7;
   sfxDown();shake=Math.max(shake,12);
+  hype=Math.min(100,hype+8);if(hype>55)sfxOooh();
   addText(def.x,FLOOR-170,'KD!',22,'#ffd23f');
   addParts(def.x,FLOOR-20,12,'#c9b090',160);
 }
 function koFighter(def,att){
   def.ko=true;def.state='ko';
   sfxKO();shake=16;hitstop=0.25;slowmoT=1.1;
+  hype=100;sfxOooh();
+  koCamX=def.x;koCamY=FLOOR-def.y-90; // punch-cam locks onto the falling fighter
   addParts(def.x,FLOOR-90,24,'#ffd23f',280);
   endRound(att===player?'you':'ai','KO');
 }
@@ -734,8 +827,10 @@ function startFight(){
   enemy=makeFighter(pickRival,660,-1,true);
   fight={round:1,timer:60,phase:'intro',phaseT:2.4,wins:{you:0,ai:0},banner:'',bannerT:0,flashT:0};
   parts.length=0;floats.length=0;shake=0;hitstop=0;paused=false;projectiles.length=0;
+  hype=0;camZoom=1;
   touchCtl.id=null;touchCtl.mx=0;touchCtl.block=false;touchCtl.btns={};
   screen='fight';
+  startMusic(pickArena);
   sfxBell();
 }
 function endRound(winner,how){
@@ -894,10 +989,11 @@ function drawArenaBg(idx,t){
     ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-420,-60);ctx.lineTo(-420,60);ctx.closePath();ctx.fill();
     ctx.restore();
   }
-  // crowd
+  // crowd — bobs faster and harder as the hype meter climbs
   const dots=crowds[idx];
+  const hypeSp=1+hype/70,hypeAmp=2.5+hype*0.025;
   for(const d of dots){
-    const bob=Math.sin(t*d.sp+d.ph)*2.5;
+    const bob=Math.sin(t*d.sp*hypeSp+d.ph)*hypeAmp;
     ctx.fillStyle=d.c;
     ctx.fillRect(Math.round(d.x),Math.round(d.y+bob),7,9);
     ctx.fillStyle='rgba(0,0,0,.25)';
@@ -1222,6 +1318,12 @@ function drawHUD(){
     ctx.fillStyle=i<fight.wins.ai?'#ffd23f':'rgba(255,255,255,.2)';
     ctx.beginPath();ctx.arc(W/2+70-i*16,96,5,0,7);ctx.fill();
   }
+  // crowd hype bar under the pips
+  ctx.fillStyle='rgba(10,14,30,.85)';rr(W/2-62,106,124,9,4);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.3)';ctx.strokeRect(W/2-62,106,124,9);
+  const hc=hype>70?'#ff5a5a':(hype>40?'#ffd23f':'#5ad0e0');
+  ctx.fillStyle=hc;ctx.fillRect(W/2-60,108,120*clamp(hype,0,100)/100,5);
+  txt('HYPE',W/2,124,8,hype>70?'#ff5a5a':'#8891b8');
   // combo
   if(player.combo>1)txtShadow(player.combo+' HIT!',220,140,22,'#ffd23f');
   if(enemy.combo>1)txtShadow(enemy.combo+' HIT!',W-220,140,22,'#ff8a5a');
@@ -1356,6 +1458,7 @@ function drawTitle(){
   const f2={char:CHARS[3],x:710,y:0,facing:-1,state:'idle',walkPhase:0,seed:5,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
   drawFighter(f1,1.5);drawFighter(f2,1.5);
   button(W/2-130,300,260,52,'START FIGHTING',()=>{screen='pick';pickMode='you';sfxSelect()});
+  button(W-176,16,160,34,muted?'SOUND: OFF [M]':'SOUND: ON [M]',toggleMute,true);
   // controls panel
   ctx.fillStyle='rgba(10,14,30,.85)';rr(W/2-300,380,600,130,10);ctx.fill();
   ctx.strokeStyle='rgba(255,255,255,.25)';rr(W/2-300,380,600,130,10);ctx.stroke();
@@ -1364,7 +1467,7 @@ function drawTitle(){
   txt('E + Q  two specials      R  super      MOUSE 1  quick jab      MOUSE 2  heavy hook',W/2,448,13,'#fff');
   txt('Throws beat blocking — mix them up! Fill the stun bar for a free DIZZY window.',W/2,472,12,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,496,11,'#8891b8');
-  txt('v1.5',W-16,H-14,10,'#556','right');
+  txt('v1.6',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
@@ -1417,6 +1520,11 @@ function draw(){
   // fight
   ctx.save();
   if(shake>0)ctx.translate(rand(-shake,shake),rand(-shake,shake));
+  if(camZoom>1.001){ // KO punch-cam: zoom toward the falling fighter, HUD stays outside
+    const p=clamp((camZoom-1)/0.25,0,1);
+    const fx=lerp(W/2,koCamX,p),fy=lerp(H/2,koCamY,p);
+    ctx.translate(W/2,H/2);ctx.scale(camZoom,camZoom);ctx.translate(-fx,-fy);
+  }
   drawArenaBg(pickArena,time);
   // draw the down/ko fighter first so standing fighter is on top
   const order=(player.state==='down'||player.ko)?[player,enemy]:[enemy,player];
@@ -1458,6 +1566,16 @@ function step(dt){
   time+=dt;
   updateFX(dt);
   if(screen==='fight'&&!paused)updateFight(dt);
+  // hype decays slowly; crowd bed gain + music duck + punch-cam ease follow
+  hype=Math.max(0,hype-5*dt);
+  try{if(crowdGain)crowdGain.gain.value=0.035+hype*0.0009}catch(e){}
+  updateMusic();
+  if(musicGain&&AC&&!muted){
+    const duck=(slowmoT>0||(screen==='fight'&&fight&&fight.bannerT>0))?0.6:1;
+    if(duck!==lastDuck){lastDuck=duck;try{musicGain.gain.setTargetAtTime(duck,AC.currentTime,0.06)}catch(e){}}
+  }
+  const zt=slowmoT>0?1.25:1;
+  camZoom+=(zt-camZoom)*Math.min(1,dt*6);
   draw();
 }
 let last=performance.now();
@@ -1475,6 +1593,7 @@ window.GAME={
   get pickYou(){return pickYou},get pickRival(){return pickRival},get pickArena(){return pickArena},
   get result(){return resultData},
   get slowmo(){return slowmoT},
+  get camZoom(){return camZoom},get muted(){return muted},get hype(){return hype},
   tick(dt){step(dt||1/60)},
   startFight,charIdx:CHARS.length,arenaIdx:ARENAS.length,
   setPick(m,y,r,a){pickMode=m;pickYou=y;pickRival=r;pickArena=a},

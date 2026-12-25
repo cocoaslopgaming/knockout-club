@@ -61,9 +61,9 @@ One line per night batch (2026-12-24 → 2026-12-25), versions v1.4 → v2.2:
 - **night-9** (v2.2): FINAL QA SWEEP — full screen-flow regression 98/98 headless (zero errors every flow), perf probe 0.086 ms/frame busy-fight (budget 8ms), dead-code cleanup (sfxCount, w0 removed), PWA/sw verified, version + SW cache bumped.
 
 Total commits this run: 19 since v1.3 (night-1 → night-9 code + doc commits, including tonight's two). Live site deploys from main on push.
-**Known push-pending:** night-6, night-7, night-8 and night-9 commits are LOCAL ONLY — `git push` is blocked by unattended-mode policy; the live site still serves the last pushed build. Run `git push` once (with approval) and GitHub Pages will rebuild (~60s); verify with `curl -sL https://cocoaslopgaming.github.io/knockout-club/ | grep v2.2`.
+**Push status:** all local commits (night-6 → night-9) pushed 2026-12-25 (~04:20 EST); GitHub Pages rebuilds in ~60s. Verify with `curl -sL https://cocoaslopgaming.github.io/knockout-club/ | grep v2.2`.
 **For the human — top 3 suggestions:**
-1. `git push` to ship v1.4→v2.2 (night-6/7/8/9 are all pending; nothing is broken locally, everything is verified headless).
+1. ~~Push~~ DONE — v2.2 is live on GitHub Pages (verified by curl 2026-12-25). Nothing pending.
 2. Play one real browser session on a phone (touch=1 path was only synthetic-event tested) — especially the right-button cluster reach and the attract-mode title.
 3. Decide night-10 STREAK MODE vs. retiring the backlog: the game is feature-complete and stable; remaining ideas (streak mode, more trunks patterns) are nice-to-have, not needed.
 

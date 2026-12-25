@@ -17,11 +17,11 @@ Version tag shows in the title screen bottom-right corner.
 Guard: if `/Users/vinnie/boxing-game/.nightlock` exists and is <20 min old, another run is active — reply "skipped (lock)" and do nothing. Otherwise create the lock at start, delete at end.
 
 ## DONE
+- **night-3 (2026-12-24):** per-arena chiptune music (16-step WebAudio sequencer, square lead + triangle bass + noise hats, one note-table per ARENAS[] entry at 122-136bpm, look-ahead scheduling on the AC clock, starts/resumes via initAudio, ducks ~40% during KO slow-mo + round-end banners), mute toggle (title SOUND button + M key, silences music+SFX via master gain), crowd hype meter (0-100, rises on landed hits/combos/supers/KD/KO, decays 5/s, HUD bar under round pips, crowd dots bob faster+harder and ambient bed gain rises with hype, 'oooh' noise stings on big hits at hype>55), KO punch-cam (camera eases to ~1.25x toward the falling fighter during slowmoT, eases back after; HUD outside the transform). Verified headless via Node VM harness running the real script: 22/22 checks (AC-null guards, mute via M+button, scheduler keeps scheduling w/ advancing clock, hype rise/decay, KO slowmo + camZoom >1.05 during and back to 1 after, zero errors). v1.6.
 - **night-2 (2026-12-24):** throws/grabs (`T` key + THR touch button, 0.5s windup, ~80px, unblockable — beats blocking, countered by counter/parry stances — 10-14 dmg + guaranteed knockdown; AI throws when player turtles), per-fighter stun bar (thin strip above HP bars; clean hits +8/+16 heavy, chip +dmg*0.6, cools 5/s; full bar = 1.5s free 'stun' dizzy window w/ stars + reset), double-tap A/D or arrows within 0.25s = 0.18s dash burst (~120px, speed-line particles, blocked while punching/hurt/stunned). Verified headless: throw beats block w/ KD, dash dx=121px, stun→dizzy→reset, touch THR fires throw, 0 errors. v1.5.
 - **night-1 (2026-12-24, pre-night session):** super meter (builds on hits/blocks/perfect parries), 8 cinematic supers on `R`/SUP button (MEGA MACK DOWN, TIME SLIP enemy-slow-mo, METEOR SLAM, SNAKE STORM, CANNON BARRAGE 3-projectile stagger, THOUSAND HANDS, BULL DOZER super-dash KD, DISCO FINALE), KO slow-mo (global time scale 0.3 for 1.1s), perfect-parry window (first 0.2s = +20 meter + longer stun), combo damage scaling past 3 hits, AI uses supers when meter full. v1.4.
 
 ## Backlog (next overnight batches, in order)
-- **night-3:** chiptune music loop per arena (WebAudio step sequencer, guarded, mute toggle on title) + crowd hype meter (crowd bobs faster / louder bed as combo heat rises) + KO punch-cam zoom.
 - **night-4:** 4th arena MIDNIGHT SUBWAY (platform, tiled walls, fluorescent flicker, train-headlight flash on KO) + LADDER/CAREER mode: beat all 7 rivals in sequence, AI difficulty ramps each fight, record persists in localStorage.
 - **night-5:** local 2-player VERSUS mode (P2: arrows move, `,` jab `.` heavy `/` special, right-Shift block) + difficulty select on title (AI reaction time + damage multipliers).
 - **night-6:** attract mode on title (AI vs AI demo fight behind the logo) + win/loss record on character cards + PWA (manifest, hand-rolled icons, network-first service worker so installs self-update).
@@ -29,7 +29,7 @@ Guard: if `/Users/vinnie/boxing-game/.nightlock` exists and is <20 min old, anot
 - **polish passes:** anything still buggy or flat after the backlog; consider hit-stop feel, ring-corner drama, announcer-style SFX stings, more trunks patterns, palette swaps.
 
 ## Notes for the night agent
-- The `window.GAME` hook exposes: screen, fight, player, enemy, pickYou/Rival/Arena, result, slowmo, charIdx, arenaIdx, tick(dt), startFight, setPick, setTouch, errors.
+- The `window.GAME` hook exposes: screen, fight, player, enemy, pickYou/Rival/Arena, result, slowmo, camZoom, muted, hype, charIdx, arenaIdx, tick(dt), startFight, setPick, setTouch, errors.
 - Headless tabs throttle rAF: drive frames with `GAME.tick(dt)`, never trust the loop.
 - Synthetic input recipes + canvas-game QA pitfalls: load the `html5-canvas-game-qa` skill.
 - Sanitizer trap: never trust echoed identifiers; verify written strings numerically.

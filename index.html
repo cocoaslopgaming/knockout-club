@@ -193,6 +193,7 @@ const ARENAS=[
 
 // ---------- input ----------
 const keys={};
+let lastTapDir=0,lastTapT=-9;
 const mouse={x:W/2,y:H/2};
 let uiHits=[];
 function canvasXY(e){
@@ -209,6 +210,12 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyR'){if(inRound())trySuper(player)}
   if(e.code==='KeyJ'){if(inRound())tryPunch(player,'jab')}
   if(e.code==='KeyK'){if(inRound())tryPunch(player,'heavy')}
+  if(e.code==='KeyT'){if(inRound())tryThrow(player)}
+  if(e.code==='KeyA'||e.code==='ArrowLeft'||e.code==='KeyD'||e.code==='ArrowRight'){
+    const d=(e.code==='KeyD'||e.code==='ArrowRight')?1:-1;
+    if(lastTapDir===d&&time-lastTapT<=0.25){if(inRound())tryDash(player,d);lastTapDir=0;lastTapT=-9}
+    else{lastTapDir=d;lastTapT=time}
+  }
   if(e.code==='KeyP'||e.code==='Escape'){if(screen==='fight')togglePause()}
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
 });
@@ -242,6 +249,7 @@ function pressTouchBtn(id){
   else if(id==='sp')trySpecial(player,1);
   else if(id==='sp2')trySpecial(player,2);
   else if(id==='sup')trySuper(player);
+  else if(id==='thr')tryThrow(player);
   else if(id==='block')touchCtl.block=true;
 }
 function releaseTouchBtn(id){if(id==='block')touchCtl.block=false}
@@ -293,6 +301,7 @@ function drawTouchChrome(){
     {id:'sp',x:742,y:340,r:34,label:'SP1'},
     {id:'sp2',x:664,y:452,r:30,label:'SP2'},
     {id:'sup',x:664,y:340,r:30,label:'SUP'},
+    {id:'thr',x:596,y:452,r:28,label:'THR'},
   ];
   ctx.save();
   if(touchCtl.id!==null){
@@ -329,11 +338,12 @@ function makeFighter(charIdx,x,facing,isAI){
     armorT:0,venomT:0,poisonT:0,poisonTick:0,flurry:0,rushHit:false,
     cd1:0,cd2:0,buffT:0,leechT:0,combo:0,comboT:0,hitsLanded:0,dmgDealt:0,
     meter:0,stateT:0,slowT:0,superFlag:false,
+    stunBar:0,dashDir:1,throwDone:false,
     aiT:0.5,aiMove:0,aiBlockT:0,
     flashT:0,
   };
 }
-function canAct(f){return !f.ko&&f.state!=='hurt'&&f.state!=='down'&&f.state!=='punch'&&f.state!=='special'}
+function canAct(f){return !f.ko&&f.state!=='hurt'&&f.state!=='down'&&f.state!=='punch'&&f.state!=='special'&&f.state!=='dash'&&f.state!=='throw'&&f.state!=='stun'}
 function tryPunch(f,type){
   if(!canAct(f)||f.y>0)return;
   const cost=type==='jab'?7:16;
@@ -353,6 +363,22 @@ function tryPunch(f,type){
 function tryHop(f){
   if(!canAct(f)||f.y>0)return;
   f.vy=270;f.y=0.01;
+}
+function tryThrow(f){
+  if(!canAct(f)||f.y>0)return;
+  const cost=14;
+  if(f.sta<cost){addText(f.x,FLOOR-140,f.isAI?'':'LOW STAMINA',13,'#8ab4ff');return}
+  f.sta-=cost;
+  f.state='throw';f.t=0;f.throwDone=false;
+  addText(f.x,FLOOR-150,'THROW!',13,f.char.accent);
+  sfxWhiff();
+}
+function tryDash(f,dir){
+  if(!canAct(f)||f.y>0)return;
+  f.state='dash';f.t=0;f.dashDir=dir||f.facing;
+  sfxRush();
+  for(let i=0;i<8;i++)parts.push({x:f.x-f.dashDir*rand(6,26),y:FLOOR-f.y-rand(28,112),
+    vx:-f.dashDir*rand(140,240),vy:0,t:rand(0.15,0.25),color:'#cfd6ff',r:2});
 }
 const SPCOST={rush:28,flurry:22,armor:24,poison:22,cannon:24,overhand:20,counter:20,
   smoke:18,adrenaline:22,sweep:16,disco:24,stone:20,roar:25,phantom:16,secondwind:20,leech:20};
@@ -510,8 +536,8 @@ function applyHit(att,def,p){
   const heavy=p.type==='heavy'||att.state==='special';
   // venom coating
   if(att.venomT>0&&def.poisonT<=0){def.poisonT=4;def.poisonTick=0;addText(def.x,FLOOR-160,'POISONED',13,'#6fdd6f');att.venomT=0}
-  // blocking?
-  const blocking=(def.state==='block'||def.aiBlockT>0);
+  // blocking? (throws are unblockable — they beat blocking, not counter/parry stances)
+  const blocking=(def.state==='block'||def.aiBlockT>0)&&!p.grab;
   if(blocking){
     dmg*=0.22;def.sta-=dmg*1.4;
     addParts(hx,hy,6,'#9adcf0',120);sfxBlock();
@@ -519,6 +545,7 @@ function applyHit(att,def,p){
     if(def.sta<=0){def.sta=0;def.state='hurt';def.t=1.1;def.hurtT=1.1;
       addText(def.x,FLOOR-160,'GUARD BREAK!',18,'#ffd23f');shake=Math.max(shake,8)}
     def.hp-=dmg;att.dmgDealt+=dmg;def.meter=Math.min(100,def.meter+2);   // chip damage: guard slows, never stops
+    def.stunBar=Math.min(100,def.stunBar+dmg*0.6); // chipping guard rattles the stun meter a little
     if(def.hp<=0){def.hp=0;koFighter(def,att);return}
     hitstop=Math.max(hitstop,0.03);
     return;
@@ -540,10 +567,18 @@ function applyHit(att,def,p){
   // knockdown / KO
   if(def.hp<=0){def.hp=0;koFighter(def,att);return}
   if(def.state==='special')return; // charging specials eat the hit and keep going
+  // stun meter: clean hits build it; full bar = free dizzy window, then reset
+  def.stunBar=Math.min(100,def.stunBar+(heavy?16:8)+(p.grab?10:0));
   if(p.kd&&!blocking&&def.armorT<=0){knockDown(def);return}
   const kdChance=heavy?0.3:0.04;
   if(heavy&&def.armorT<=0&&Math.random()<kdChance){knockDown(def)}
   else{def.state='hurt';def.t=heavy?0.5:0.28;def.hurtT=def.t}
+  if(def.stunBar>=100&&def.hp>0&&!def.ko&&def.state!=='down'){
+    def.stunBar=0;def.state='stun';def.t=1.5;def.punch=null;
+    addText(def.x,FLOOR-175,'DIZZY!',20,'#ffd23f');
+    addParts(def.x,FLOOR-def.y-110,12,'#ffd23f',160);
+    sfxArmor();
+  }
 }
 function knockDown(def){
   def.state='down';def.t=1.7;def.downT=1.7;
@@ -565,6 +600,7 @@ function updateFighter(f,foe,dt,controllable){
   f.venomT=Math.max(0,f.venomT-dt);
   f.invulnT=Math.max(0,f.invulnT-dt);
   f.flashT=Math.max(0,f.flashT-dt);
+  f.stunBar=Math.max(0,f.stunBar-5*dt); // stun meter cools off between exchanges
   f.comboT-=dt;if(f.comboT<=0)f.combo=0;
   f.hpGhost=lerp(f.hpGhost,f.hp,1-Math.pow(0.02,dt));
   if(f.poisonT>0){
@@ -621,6 +657,27 @@ function updateFighter(f,foe,dt,controllable){
     if(f.t>0.7){f.state='idle';f.superFlag=false}
     return;
   }
+  if(f.state==='throw'){
+    // 0.5s windup, then one short-range unblockable grab check
+    f.t+=dt;
+    if(!f.throwDone&&f.t>=0.5){
+      f.throwDone=true;
+      const dist=Math.abs(foe.x-f.x);
+      if(dist<=80&&(foe.x-f.x)*f.facing>0&&!foe.ko&&foe.state!=='down'&&foe.y<=24&&foe.invulnT<=0){
+        applyHit(f,foe,{type:'heavy',reach:80,dmg:10+Math.random()*4,kd:true,grab:true});
+      }else{sfxWhiff();addText(f.x,FLOOR-150,'whiff...',13,'#8ab4ff')}
+    }
+    if(f.t>=0.95)f.state='idle';
+    return;
+  }
+  if(f.state==='dash'){
+    f.t+=dt;
+    f.x+=f.dashDir*660*dt;f.x=clamp(f.x,70,W-70);
+    if(Math.random()<0.6)parts.push({x:f.x-f.dashDir*14,y:FLOOR-f.y-rand(30,110),
+      vx:-f.dashDir*rand(120,200),vy:0,t:0.16,color:'#cfd6ff',r:2});
+    if(f.t>=0.18)f.state='idle';
+    return;
+  }
   function knockCheckRush(a,d){if(d.hp>0&&!d.ko&&d.state!=='down'&&Math.random()<0.5)knockDown(d)}
   if(!controllable)return;
   // input
@@ -661,7 +718,7 @@ function aiThink(f,foe,dt){
   }else{
     if(r<0.34)tryPunch(f,'jab');
     else if(r<0.55)tryPunch(f,'heavy');
-    else if(r<0.68){f.aiBlockT=0.55}
+    else if(r<0.68){if(foe.state==='block'&&dist<80&&Math.random()<0.6)tryThrow(f);else f.aiBlockT=0.55}
     else if(r<0.82)f.aiMove=(foe.x>f.x?-1:1);
     else if(r<0.9){if(f.meter>=100&&Math.random()<0.4)trySuper(f);else trySpecial(f,Math.random()<0.5?1:2)}
     else f.aiMove=0;
@@ -707,7 +764,7 @@ function resetRound(){
   for(const f of[player,enemy]){
     f.hp=f.maxhp;f.sta=f.maxsta;f.state='idle';f.punch=null;f.ko=false;
     f.y=0;f.vy=0;f.poisonT=0;f.armorT=0;f.venomT=0;f.flurry=0;f.cd1=0;f.cd2=0;f.buffT=0;f.leechT=0;
-    f.combo=0;f.invulnT=0;f.t=0;
+    f.combo=0;f.invulnT=0;f.t=0;f.stunBar=0;f.throwDone=false;
   }
   player.x=300;enemy.x=660;player.facing=1;enemy.facing=-1;
   fight.timer=60;fight.phase='intro';fight.phaseT=2.4;
@@ -1131,6 +1188,11 @@ function drawHUD(){
   // stamina
   drawBar(40,52,260,9,player.sta/player.maxsta,0,'#5a8ae0');
   drawBar(W-300,52,260,9,enemy.sta/enemy.maxsta,0,'#e08a5a');
+  // stun meters (fill = dizzy break) — thin strip above the health bars
+  drawBar(40,14,150,4,player.stunBar/100,0,player.stunBar>70?'#ffd23f':'#7a5ad0');
+  drawBar(W-190,14,150,4,enemy.stunBar/100,0,enemy.stunBar>70?'#ffd23f':'#7a5ad0');
+  if(player.stunBar>70)txt('STUN',196,16,8,'#ffd23f','left');
+  if(enemy.stunBar>70)txt('STUN',W-196,16,8,'#ffd23f','right');
   // super meters
   drawBar(40,66,200,7,player.meter/100,0,player.meter>=100?'#ffd23f':'#8a6a2a');
   txt(player.meter>=100?'[R] '+player.char.superName+' READY!':'SUPER '+Math.floor(player.meter)+'%',
@@ -1298,11 +1360,11 @@ function drawTitle(){
   ctx.fillStyle='rgba(10,14,30,.85)';rr(W/2-300,380,600,130,10);ctx.fill();
   ctx.strokeStyle='rgba(255,255,255,.25)';rr(W/2-300,380,600,130,10);ctx.stroke();
   txtShadow('CONTROLS',W/2,400,15,'#ffd23f');
-  txt('A / D  move      W  hop      S  block      E + Q  two specials',W/2,424,13,'#fff');
-  txt('MOUSE 1  quick jab      MOUSE 2  heavy hook',W/2,448,13,'#fff');
-  txt('Best of 3 rounds — KO or outpoint the rival!',W/2,472,12,'#8891b8');
-  txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2',W/2,496,11,'#8891b8');
-  txt('v1.4',W-16,H-14,10,'#556','right');
+  txt('A / D  move (double-tap = dash)      W  hop      S  block      T  throw',W/2,424,13,'#fff');
+  txt('E + Q  two specials      R  super      MOUSE 1  quick jab      MOUSE 2  heavy hook',W/2,448,13,'#fff');
+  txt('Throws beat blocking — mix them up! Fill the stun bar for a free DIZZY window.',W/2,472,12,'#8891b8');
+  txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,496,11,'#8891b8');
+  txt('v1.5',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);

@@ -45,6 +45,7 @@ Empirical AI win rates (84 matches): MACK 52%, LENA 33%, IVAN 62%, XIAO 43%, COL
 ## Backlog (next overnight batches, in order)
 - **night-8:** game-feel polish: per-weapon hitstop/shake tuning, ring-corner drama (cornered fighters get rope-shove visual + slight dmg bonus), announcer-style SFX stings (round start, KD count feel), extra trunks patterns + rival palette swaps.
 - **night-9:** final QA sweep: full screen-flow regression (title→pick→arena→fight→result→rematch, career, 2P, ladder), perf probe (frame time under load), dead-code cleanup, PROGRESS.md final overnight summary.
+- **night-10:** STREAK MODE: endless survival — beat endless shuffled rivals with escalating difficulty each win, score = wins + KO bonus + hype bonus, local best-score board (try/catch + chr()-built key), new title button + result-screen integration; game-feel pass on the streak interstitial.
 - **polish passes:** anything still buggy or flat after the backlog; consider hit-stop feel, ring-corner drama, announcer-style SFX stings, more trunks patterns, palette swaps.
 
 ## Notes for the night agent

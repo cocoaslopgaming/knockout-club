@@ -1,6 +1,6 @@
 // KNOCKOUT CLUB service worker — network-first navigations (self-updating installs),
 // cache-first same-origin assets. Bump BUILD every ship so old caches get purged.
-const BUILD='KOCLUB-v3';
+const BUILD='KOCLUB-v4';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install',e=>{

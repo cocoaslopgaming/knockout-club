@@ -109,7 +109,6 @@ const sfxFlurry=()=>{for(let i=0;i<5;i++)setTimeout(()=>sN(0.05,1100,1.5,0.2),i*
 const sfxArmor=()=>{sT(320,0.4,0.2,'triangle');sT(480,0.4,0.15,'triangle');sT(640,0.5,0.1,'triangle')};
 const sfxPoison=()=>{sT(700,0.15,0.2,'sine',200);setTimeout(()=>sT(500,0.15,0.15,'sine',150),90)};
 const sfxSelect=()=>{sT(660,0.08,0.2,'square');setTimeout(()=>sT(880,0.1,0.2,'square'),70)};
-const sfxCount=(n)=>{sT(440+n*40,0.12,0.25,'square')};
 const sfxThud=()=>{sN(0.22,140,0.9,0.55,'lowpass');sT(60,0.28,0.5,'sine',32)}; // night-8: throw lands with a heavy thud
 // night-8: announcer-style stings — radio-filtered synth stings (bandpass ~1.4k + squelch), logged for probes
 let stingLog=[];
@@ -1731,7 +1730,7 @@ function drawPick(){
     const cw=212,ch=240,gap=16,total=cw*4+gap*3,x0=(W-total)/2;
     for(let i=0;i<ARENAS.length;i++){
       const x=x0+i*(cw+gap),y=140;
-      const hov=isTouchNow()||(mouse.x>=x&&mouse.x<=x+w0(cw)&&mouse.y>=y&&mouse.y<=y+ch);
+      const hov=isTouchNow()||(mouse.x>=x&&mouse.x<=x+cw&&mouse.y>=y&&mouse.y<=y+ch);
       const sel=pickArena===i;
       ctx.save();
       rr(x,y,cw,ch,10);ctx.clip();
@@ -1749,7 +1748,6 @@ function drawPick(){
   // footer hints
   txt(careerPending?'LADDER CHALLENGER: '+CHARS[pickYou].name:(versusPending?'P1: '+CHARS[pickYou].name+'   vs   P2: '+CHARS[pickRival].name:'YOU: '+CHARS[pickYou].name+'   vs   RIVAL: '+CHARS[pickRival].name),W/2,H-16,12,'#8891b8');
 }
-function w0(v){return v}
 
 // ---------- title & result ----------
 function drawTitle(){
@@ -1805,7 +1803,7 @@ function drawTitle(){
   txt('P2  ARROWS move · UP hop · DOWN block · , jab · . heavy · / SP1 · RSHIFT SP2 · ENTER super',W/2,456,11,'#fff');
   txt('2P needs a keyboard. Throws beat blocking — fill the stun bar for a free DIZZY window.',W/2,478,11,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,498,11,'#8891b8');
-  txt('v2.1',W-16,H-14,10,'#556','right');
+  txt('v2.2',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
@@ -2016,7 +2014,7 @@ try{
   if(SECURE&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){
     window.addEventListener('load',()=>{
       try{
-        navigator.serviceWorker.register('sw.js?v=3').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
+        navigator.serviceWorker.register('sw.js?v=4').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
       }catch(e){}
     });
   }

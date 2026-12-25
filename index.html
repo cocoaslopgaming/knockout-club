@@ -284,7 +284,15 @@ const ARENAS=[
 
 // ---------- input ----------
 const keys={};
-let lastTapDir=0,lastTapT=-9;
+const MOVE_CODES={KeyA:-1,KeyD:1,ArrowLeft:-1,ArrowRight:1};
+function actionFor(code){ // which human fighter owns this key code (via per-fighter keymaps)
+  if(!fight)return null;
+  for(const f of[player,enemy]){
+    if(!f||f.isAI||!f.keymap)continue;
+    for(const act in f.keymap)if(f.keymap[act]===code)return{f:f,act:act};
+  }
+  return null;
+}
 const mouse={x:W/2,y:H/2};
 let uiHits=[];
 function canvasXY(e){
@@ -295,17 +303,28 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return;
   keys[e.code]=true;
   initAudio();
-  if(e.code==='KeyW'||e.code==='ArrowUp'){if(inRound())tryHop(player)}
-  if(e.code==='KeyE'||e.code==='KeyL'){if(inRound())trySpecial(player,1)}
-  if(e.code==='KeyQ'){if(inRound())trySpecial(player,2)}
-  if(e.code==='KeyR'){if(inRound())trySuper(player)}
-  if(e.code==='KeyJ'){if(inRound())tryPunch(player,'jab')}
-  if(e.code==='KeyK'){if(inRound())tryPunch(player,'heavy')}
-  if(e.code==='KeyT'){if(inRound())tryThrow(player)}
-  if(e.code==='KeyA'||e.code==='ArrowLeft'||e.code==='KeyD'||e.code==='ArrowRight'){
-    const d=(e.code==='KeyD'||e.code==='ArrowRight')?1:-1;
-    if(lastTapDir===d&&time-lastTapT<=0.25){if(inRound())tryDash(player,d);lastTapDir=0;lastTapT=-9}
-    else{lastTapDir=d;lastTapT=time}
+  if(inRound()){
+    const af=actionFor(e.code);
+    if(af){
+      const f=af.f,act=af.act;
+      if(act==='up')tryHop(f);
+      else if(act==='jab')tryPunch(f,'jab');
+      else if(act==='heavy')tryPunch(f,'heavy');
+      else if(act==='sp1')trySpecial(f,1);
+      else if(act==='sp2')trySpecial(f,2);
+      else if(act==='sup')trySuper(f);
+      else if(act==='throw')tryThrow(f);
+    }else if(fight&&fight.mode!=='2p'){
+      if(e.code==='ArrowUp')tryHop(player); // 1P alias: arrows still drive P1
+      if(e.code==='KeyL')trySpecial(player,1);
+    }
+    const mvDir=MOVE_CODES[e.code];
+    if(mvDir!==undefined){
+      let tgt=player;
+      if(fight&&fight.mode==='2p'&&af)tgt=af.f;
+      if(tgt.tapDir===mvDir&&time-tgt.tapT<=0.25){tryDash(tgt,mvDir);tgt.tapDir=0;tgt.tapT=-9}
+      else{tgt.tapDir=mvDir;tgt.tapT=time}
+    }
   }
   if(e.code==='KeyP'||e.code==='Escape'){if(screen==='fight')togglePause()}
   if(e.code==='KeyM')toggleMute();
@@ -431,7 +450,8 @@ function makeFighter(charIdx,x,facing,isAI){
     cd1:0,cd2:0,buffT:0,leechT:0,combo:0,comboT:0,hitsLanded:0,dmgDealt:0,
     meter:0,stateT:0,slowT:0,superFlag:false,
     stunBar:0,dashDir:1,throwDone:false,
-    aiT:0.5,aiMove:0,aiBlockT:0,aiReactMul:1,aiDmgMul:1,
+    aiT:0.5,aiMove:0,aiBlockT:0,aiReactMul:1,aiDmgMul:1,aiBlockC:0.45,aiSupC:0.4,
+    keymap:null,tapDir:0,tapT:-9,
     flashT:0,
   };
 }
@@ -781,15 +801,30 @@ function updateFighter(f,foe,dt,controllable){
   }
   function knockCheckRush(a,d){if(d.hp>0&&!d.ko&&d.state!=='down'&&Math.random()<0.5)knockDown(d)}
   if(!controllable)return;
-  // input
+  // input — human slots share one code path via f.keymap (P1 WASD / P2 arrows)
+  const km=f.keymap||{};
   let mv=0;
   if(f.isAI){mv=f.aiMove}
   else{
-    if(keys['KeyA']||keys['ArrowLeft'])mv-=1;
-    if(keys['KeyD']||keys['ArrowRight'])mv+=1;
-    if(mv===0)mv=touchCtl.mx;
+    if(keys[km.left])mv-=1;
+    if(keys[km.right])mv+=1;
+    if(!km.left&&keys['KeyA'])mv-=1; // unmapped human falls back to WASD
+    if(!km.right&&keys['KeyD'])mv+=1;
+    if(mv===0&&f===player)mv=touchCtl.mx;
+    if(mv===0&&f===player&&(!fight||fight.mode!=='2p')){
+      if(keys['ArrowLeft'])mv-=1;
+      if(keys['ArrowRight'])mv+=1;
+    }
   }
-  const wantBlock=f.isAI?(f.aiBlockT>0):((keys['KeyS']||keys['ArrowDown'])||touchCtl.block);
+  let wantBlock;
+  if(f.isAI)wantBlock=f.aiBlockT>0;
+  else{
+    wantBlock=!!keys[km.block];
+    if(f===player){
+      if((!fight||fight.mode!=='2p')&&keys['ArrowDown'])wantBlock=true; // 1P alias
+      if(touchCtl.block)wantBlock=true;
+    }
+  }
   if(wantBlock&&f.y<=0){f.state='block';f.blockHeld=true}
   else{
     f.blockHeld=false;
@@ -811,7 +846,7 @@ function aiThink(f,foe,dt){
   const r=Math.random();
   f.aiT=rand(0.35,0.8)*(f.aiReactMul||1);
   // react to incoming heavy: chance to block
-  if(foe.state==='punch'&&foe.punch&&foe.punch.type==='heavy'&&dist<150&&r<0.45){f.aiBlockT=0.5;return}
+  if(foe.state==='punch'&&foe.punch&&foe.punch.type==='heavy'&&dist<150&&r<(f.aiBlockC||0.45)){f.aiBlockT=0.5;return}
   if(f.sta<18){f.aiMove=r<0.6?-f.facing:0;f.aiT=rand(0.4,0.8)*(f.aiReactMul||1);return}
   if(dist>150){
     f.aiMove=r<0.72?(foe.x>f.x?1:-1):(r<0.85?0:(foe.x>f.x?-1:1));
@@ -821,7 +856,7 @@ function aiThink(f,foe,dt){
     else if(r<0.55)tryPunch(f,'heavy');
     else if(r<0.68){if(foe.state==='block'&&dist<80&&Math.random()<0.6)tryThrow(f);else f.aiBlockT=0.55}
     else if(r<0.82)f.aiMove=(foe.x>f.x?-1:1);
-    else if(r<0.9){if(f.meter>=100&&Math.random()<0.4)trySuper(f);else trySpecial(f,Math.random()<0.5?1:2)}
+    else if(r<0.9){if(f.meter>=100&&Math.random()<(f.aiSupC||0.4))trySuper(f);else trySpecial(f,Math.random()<0.5?1:2)}
     else f.aiMove=0;
   }
 }
@@ -833,6 +868,12 @@ let fight=null,resultData=null;
 // ---- career ladder ----
 let ladder={active:false,done:false,you:0,order:[],step:0,wins:0};
 let careerPending=false;
+// ---- night-5: difficulty select + local 2P versus ----
+const DIFFS={easy:{think:1.35,dmg:0.8,block:0.25,sup:0.25},
+  normal:{think:1,dmg:1,block:0.45,sup:0.4},
+  hard:{think:0.75,dmg:1.15,block:0.65,sup:0.6}};
+let difficulty='normal';
+let versusPending=false,versusMode=false;
 // best ladder record — storage key built from char codes (sanitizer-safe)
 const LS_KEY=[107,99,45,108,97,100,100,101,114,45,118,49].map(c=>String.fromCharCode(c)).join('');
 function lsReadBest(){try{if(typeof localStorage==='undefined')return 0;const v=localStorage.getItem(LS_KEY);const n=v?parseInt(v,10):0;return isFinite(n)&&n>0?n:0}catch(e){return 0}}
@@ -859,13 +900,21 @@ function beginLadderFight(){
   pickYou=ladder.you;pickRival=ladder.order[ladder.step];
   startFight();
   const s=ladder.step;
-  enemy.aiReactMul=clamp(1-s*0.12,0.45,1);
-  enemy.aiDmgMul=1+s*0.08;
+  const dv=DIFFS[difficulty]||DIFFS.normal;
+  enemy.aiReactMul=clamp(1-s*0.12,0.45,1)*dv.think;
+  enemy.aiDmgMul=(1+s*0.08)*dv.dmg;
 }
+const KM_P1={left:'KeyA',right:'KeyD',up:'KeyW',block:'KeyS',jab:'KeyJ',heavy:'KeyK',sp1:'KeyE',sp2:'KeyQ',sup:'KeyR',throw:'KeyT'};
+const KM_P2={left:'ArrowLeft',right:'ArrowRight',up:'ArrowUp',block:'ArrowDown',jab:'Comma',heavy:'Period',sp1:'Slash',sp2:'ShiftRight',sup:'Enter'};
 function startFight(){
+  const twoP=versusMode;
   player=makeFighter(pickYou,300,1,false);
-  enemy=makeFighter(pickRival,660,-1,true);
-  fight={round:1,timer:60,phase:'intro',phaseT:2.4,wins:{you:0,ai:0},banner:'',bannerT:0,flashT:0};
+  enemy=makeFighter(pickRival,660,-1,!twoP);
+  player.keymap=KM_P1;
+  enemy.keymap=twoP?KM_P2:null;
+  const dv=DIFFS[difficulty]||DIFFS.normal;
+  if(!twoP){enemy.aiReactMul=dv.think;enemy.aiDmgMul=dv.dmg;enemy.aiBlockC=dv.block;enemy.aiSupC=dv.sup;}
+  fight={round:1,timer:60,phase:'intro',phaseT:2.4,wins:{you:0,ai:0},banner:'',bannerT:0,flashT:0,mode:twoP?'2p':'1p'};
   parts.length=0;floats.length=0;shake=0;hitstop=0;paused=false;projectiles.length=0;
   hype=0;camZoom=1;subwayT=0;trainRunT=-1;trainFlash=0;
   touchCtl.id=null;touchCtl.mx=0;touchCtl.block=false;touchCtl.btns={};
@@ -921,7 +970,7 @@ function updateFight(dt){
   if(F.phase==='fight'){
     F.flashT=Math.max(0,F.flashT-dt);
     player.slowT=Math.max(0,player.slowT-dt);enemy.slowT=Math.max(0,enemy.slowT-dt);
-    aiThink(enemy,player,dt);
+    if(enemy.isAI)aiThink(enemy,player,dt);
     updateFighter(player,enemy,dt*(player.slowT>0?0.45:1),true);
     updateFighter(enemy,player,dt*(enemy.slowT>0?0.45:1),true);
     // separate bodies
@@ -1383,9 +1432,11 @@ function drawHUD(){
   txt(player.meter>=100?'[R] '+player.char.superName+' READY!':'SUPER '+Math.floor(player.meter)+'%',
       248,70,9,player.meter>=100?'#ffd23f':'#667','left');
   drawBar(W-240,88,200,7,enemy.meter/100,0,'#8a2a2a');
-  // names
-  txtShadow(player.char.name,40,76,15,'#fff','left');
-  txtShadow(enemy.char.name,W-40,76,15,'#fff','right');
+  if(F.mode==='2p')txt(enemy.meter>=100?'[ENTER] '+enemy.char.superName+' READY!':'P2 SUPER '+Math.floor(enemy.meter)+'%',W-40,82,9,enemy.meter>=100?'#ffd23f':'#667','right');
+  // names (P1/P2 tags in versus)
+  const twoP=F.mode==='2p';
+  txtShadow((twoP?'P1 · ':'')+player.char.name,40,76,15,'#fff','left');
+  txtShadow((twoP?'P2 · ':'')+enemy.char.name,W-40,76,15,'#fff','right');
   // pause button (mouse + touch)
   uiHits.push({x:W-58,y:96,w:42,h:34,id:'pause',cb:togglePause});
   ctx.fillStyle='rgba(10,14,30,.7)';rr(W-58,96,42,34,6);ctx.fill();
@@ -1395,6 +1446,11 @@ function drawHUD(){
   const r1=player.cd1<=0,r2=player.cd2<=0;
   txt((r1?'[E] ':'[E] '+player.cd1.toFixed(1)+'s ')+player.char.spName,40,96,10,r1?'#ffd23f':'#667','left');
   txt((r2?'[Q] ':'[Q] '+player.cd2.toFixed(1)+'s ')+player.char.sp2Name,40,110,10,r2?'#ffd23f':'#667','left');
+  if(twoP){ // P2 special keys
+    const e1=enemy.cd1<=0,e2=enemy.cd2<=0;
+    txt((e1?'[/] ':'[/] '+enemy.cd1.toFixed(1)+'s ')+enemy.char.spName,W-40,96,10,e1?'#ffd23f':'#667','right');
+    txt((e2?'[RSHIFT] ':'[RSHIFT] '+enemy.cd2.toFixed(1)+'s ')+enemy.char.sp2Name,W-40,110,10,e2?'#ffd23f':'#667','right');
+  }
   // timer
   ctx.fillStyle='rgba(10,14,30,.85)';rr(W/2-44,14,88,52,8);ctx.fill();
   ctx.strokeStyle='rgba(255,255,255,.4)';ctx.strokeRect(W/2-44,14,88,52);
@@ -1434,8 +1490,8 @@ function drawHUD(){
     const pop=1+Math.max(0,(2.6-F.bannerT))*0.15;ctx.scale(pop,pop);
     txtShadow(F.banner,0,0,64,F.banner==='KO!'?'#ff5a5a':'#ffd23f');
     ctx.restore();
-    if(F.roundWinner==='you')txt('YOU TAKE THE ROUND',W/2,H/2+10,20,'#8fe08f');
-    else if(F.roundWinner==='ai')txt('RIVAL TAKES THE ROUND',W/2,H/2+10,20,'#ff8a8a');
+    if(F.roundWinner==='you')txt(F.mode==='2p'?'P1 TAKES THE ROUND':'YOU TAKE THE ROUND',W/2,H/2+10,20,'#8fe08f');
+    else if(F.roundWinner==='ai')txt(F.mode==='2p'?'P2 TAKES THE ROUND':'RIVAL TAKES THE ROUND',W/2,H/2+10,20,'#ff8a8a');
     else txt('EVEN ROUND',W/2,H/2+10,20,'#cfd6ff');
   }
 }
@@ -1485,17 +1541,21 @@ function drawCharCard(i,x,y,w,h,selected){
 }
 function pickChar(i){
   if(pickMode==='you'&&careerPending){startLadder(i);return}
+  if(pickMode==='you'&&versusPending){pickYou=i;pickMode='rival';return}
   if(pickMode==='you')pickYou=i;
   else pickRival=i;
   if(pickMode==='you')pickMode='rival';
-  else if(pickMode==='rival')pickMode='arena';
+  else if(pickMode==='rival'){
+    if(versusPending){versusPending=false;versusMode=true;startFight();return}
+    pickMode='arena';
+  }
 }
 function drawPick(){
   drawArenaBg(pickArena,time);
   ctx.fillStyle='rgba(5,6,14,.78)';ctx.fillRect(0,0,W,H);
-  const title=pickMode==='you'?(careerPending?'PICK YOUR LADDER FIGHTER':'PICK YOUR FIGHTER'):(pickMode==='rival'?'PICK YOUR RIVAL':'PICK YOUR ARENA');
+  const title=pickMode==='you'?(careerPending?'PICK YOUR LADDER FIGHTER':(versusPending?'2P VERSUS — PICK PLAYER 1':'PICK YOUR FIGHTER')):(pickMode==='rival'?(versusPending?'PICK PLAYER 2 — THE CHALLENGER':'PICK YOUR RIVAL'):'PICK YOUR ARENA');
   txtShadow(title,W/2,44,30,'#ffd23f');
-  txt(pickMode==='arena'?'Last choice — where legends rise':(careerPending?'Seven rivals in shuffled order. Win all seven and the ladder is yours.':'Eight fighters, two specials each. Choose wisely, kid.'),W/2,72,12,'#cfd6ff');
+  txt(pickMode==='arena'?'Last choice — where legends rise':(careerPending?'Seven rivals in shuffled order. Win all seven and the ladder is yours.':(versusPending?'2P needs a keyboard — P2 runs the arrow cluster, comma / period / slash, RSHIFT and ENTER':'Eight fighters, two specials each. Choose wisely, kid.')),W/2,72,12,'#cfd6ff');
   if(pickMode!=='arena'){
     const cw=224,ch=150,gx=12,gy=12,total=cw*4+gx*3,x0=(W-total)/2;
     for(let i=0;i<CHARS.length;i++){
@@ -1528,7 +1588,7 @@ function drawPick(){
     }
   }
   // footer hints
-  txt(careerPending?'LADDER CHALLENGER: '+CHARS[pickYou].name:'YOU: '+CHARS[pickYou].name+'   vs   RIVAL: '+CHARS[pickRival].name,W/2,H-16,12,'#8891b8');
+  txt(careerPending?'LADDER CHALLENGER: '+CHARS[pickYou].name:(versusPending?'P1: '+CHARS[pickYou].name+'   vs   P2: '+CHARS[pickRival].name:'YOU: '+CHARS[pickYou].name+'   vs   RIVAL: '+CHARS[pickRival].name),W/2,H-16,12,'#8891b8');
 }
 function w0(v){return v}
 
@@ -1547,25 +1607,40 @@ function drawTitle(){
   const f1={char:CHARS[0],x:250,y:0,facing:1,state:'idle',walkPhase:0,seed:1,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
   const f2={char:CHARS[3],x:710,y:0,facing:-1,state:'idle',walkPhase:0,seed:5,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
   drawFighter(f1,1.5);drawFighter(f2,1.5);
-  button(W/2-266,300,250,52,'START FIGHTING',()=>{screen='pick';pickMode='you';careerPending=false;sfxSelect()});
-  button(W/2+16,300,250,52,'CAREER LADDER',()=>{screen='pick';pickMode='you';careerPending=true;sfxSelect()});
-  txt('BEST LADDER RUN: '+bestLadder+' WIN'+(bestLadder===1?'':'S'),W/2,366,11,'#8891b8');
+  button(W/2-395,272,250,48,'START FIGHTING',()=>{screen='pick';pickMode='you';careerPending=false;versusPending=false;versusMode=false;sfxSelect()});
+  button(W/2-125,272,250,48,'CAREER LADDER',()=>{screen='pick';pickMode='you';careerPending=true;versusPending=false;versusMode=false;sfxSelect()});
+  button(W/2+145,272,250,48,'2P VERSUS',()=>{screen='pick';pickMode='you';careerPending=false;versusPending=true;sfxSelect()});
+  txt('BEST LADDER RUN: '+bestLadder+' WIN'+(bestLadder===1?'':'S'),W/2,344,11,'#8891b8');
   button(W-176,16,160,34,muted?'SOUND: OFF [M]':'SOUND: ON [M]',toggleMute,true);
+  // difficulty select row — quick-match AI reacts faster / hits harder / blocks more
+  txt('CPU LEVEL',W/2-178,372,11,'#8891b8','right');
+  const dnames=['easy','normal','hard'],dlabs=['EASY','NORMAL','HARD'];
+  for(let i=0;i<3;i++){
+    const dx=W/2-160+i*116,dy=358,dw=108,dh=28;
+    const sel=difficulty===dnames[i];
+    const hov=isTouchNow()||(mouse.x>=dx&&mouse.x<=dx+dw&&mouse.y>=dy&&mouse.y<=dy+dh);
+    ctx.fillStyle=sel?'#ffd23f':(hov?'rgba(40,50,90,.95)':'rgba(20,26,50,.9)');
+    rr(dx,dy,dw,dh,6);ctx.fill();
+    ctx.strokeStyle=sel||hov?'#fff':'rgba(255,255,255,.4)';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+    txt(dlabs[i],dx+dw/2,dy+dh/2+1,13,sel?'#1a1a2e':'#fff');
+    uiHits.push({x:dx,y:dy,w:dw,h:dh,cb:()=>{difficulty=dnames[i];sfxSelect()}});
+  }
   // controls panel
-  ctx.fillStyle='rgba(10,14,30,.85)';rr(W/2-300,380,600,130,10);ctx.fill();
-  ctx.strokeStyle='rgba(255,255,255,.25)';rr(W/2-300,380,600,130,10);ctx.stroke();
-  txtShadow('CONTROLS',W/2,400,15,'#ffd23f');
-  txt('A / D  move (double-tap = dash)      W  hop      S  block      T  throw',W/2,424,13,'#fff');
-  txt('E + Q  two specials      R  super      MOUSE 1  quick jab      MOUSE 2  heavy hook',W/2,448,13,'#fff');
-  txt('Throws beat blocking — mix them up! Fill the stun bar for a free DIZZY window.',W/2,472,12,'#8891b8');
-  txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,496,11,'#8891b8');
-  txt('v1.7',W-16,H-14,10,'#556','right');
+  ctx.fillStyle='rgba(10,14,30,.85)';rr(W/2-300,396,600,124,10);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.25)';rr(W/2-300,396,600,124,10);ctx.stroke();
+  txtShadow('CONTROLS',W/2,414,14,'#ffd23f');
+  txt('P1  A/D move (dbl-tap dash) · W hop · S block · T throw · E/Q specials · R super · mouse jab/heavy',W/2,436,11,'#fff');
+  txt('P2  ARROWS move · UP hop · DOWN block · , jab · . heavy · / SP1 · RSHIFT SP2 · ENTER super',W/2,456,11,'#fff');
+  txt('2P needs a keyboard. Throws beat blocking — fill the stun bar for a free DIZZY window.',W/2,478,11,'#8891b8');
+  txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,498,11,'#8891b8');
+  txt('v1.8',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
   ctx.fillStyle='rgba(5,6,14,.82)';ctx.fillRect(0,0,W,H);
   const w=resultData.winner;
-  const title=w==='you'?'YOU WIN!':(w==='ai'?'YOU LOSE':'DRAW');
+  const twoP=fight&&fight.mode==='2p';
+  const title=twoP?(w==='you'?'P1 WINS!':(w==='ai'?'P2 WINS!':'DRAW')):(w==='you'?'YOU WIN!':(w==='ai'?'YOU LOSE':'DRAW'));
   const col=w==='you'?'#ffd23f':(w==='ai'?'#ff5a5a':'#cfd6ff');
   ctx.save();ctx.translate(W/2,110);
   const pop=1+Math.sin(time*3)*0.03;ctx.scale(pop,pop);
@@ -1585,7 +1660,7 @@ function drawResult(){
   txt(resultData.aiDmg+'',W/2+180,298,15,'#fff');
   // buttons
   button(W/2-290,390,180,48,'REMATCH',()=>{startFight()});
-  button(W/2-90,390,180,48,'NEW FIGHTERS',()=>{screen='pick';pickMode='you'});
+  button(W/2-90,390,180,48,'NEW FIGHTERS',()=>{screen='pick';pickMode='you';versusPending=false;versusMode=false});
   button(W/2+110,390,180,48,'MENU',()=>{screen='title'});
 }
 function drawPortraitMini(i,x,y,w,h){
@@ -1736,6 +1811,8 @@ window.GAME={
   get career(){return ladder},get bestLadder(){return bestLadder},
   get careerPending(){return careerPending},
   get pickMode(){return pickMode},
+  get difficulty(){return difficulty},setDifficulty(v){difficulty=(v==='easy'||v==='hard')?v:'normal'},
+  get mode2p(){return !!(fight&&fight.mode==='2p')},get versusPending(){return versusPending},
   get trainT(){return trainRunT},get trainFlash(){return trainFlash},
   get hits(){return uiHits},
   tick(dt){step(dt||1/60)},

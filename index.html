@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#07070d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   html,body{margin:0;padding:0;background:#07070d;height:100%;overflow:hidden;
     font-family:"Arial Black",Verdana,sans-serif;touch-action:none;overscroll-behavior:none;
@@ -874,11 +876,61 @@ const DIFFS={easy:{think:1.35,dmg:0.8,block:0.25,sup:0.25},
   hard:{think:0.75,dmg:1.15,block:0.65,sup:0.6}};
 let difficulty='normal';
 let versusPending=false,versusMode=false;
+// ---- night-6: attract mode (AI vs AI demo fight behind the title logo) ----
+let demo={on:true,active:false,p:null,e:null,fight:null,restartT:0.8,arena:0};
+function startDemo(){
+  const a=(Math.random()*CHARS.length)|0;
+  let b=(Math.random()*CHARS.length)|0;
+  if(b===a)b=(b+1)%CHARS.length;
+  demo.p=makeFighter(a,300,1,true);
+  demo.e=makeFighter(b,660,-1,true);
+  demo.fight={round:1,timer:60,phase:'intro',phaseT:2.4,wins:{you:0,ai:0},banner:'',bannerT:0,flashT:0,mode:'demo'};
+  demo.arena=(Math.random()*ARENAS.length)|0;
+  demo.active=true;demo.restartT=0;
+  parts.length=0;floats.length=0;projectiles.length=0;
+}
+function updateDemoStep(dt){
+  if(!demo.on)return;
+  if(!demo.active){
+    demo.restartT-=dt;
+    if(demo.restartT<=0)startDemo();
+    return;
+  }
+  player=demo.p;enemy=demo.e;fight=demo.fight; // reuse the real fight machinery on demo state
+  updateFight(dt);
+}
+function toggleAttract(){
+  demo.on=!demo.on;
+  if(demo.on&&!demo.active)demo.restartT=0.4;
+  sfxSelect();
+}
 // best ladder record — storage key built from char codes (sanitizer-safe)
 const LS_KEY=[107,99,45,108,97,100,100,101,114,45,118,49].map(c=>String.fromCharCode(c)).join('');
 function lsReadBest(){try{if(typeof localStorage==='undefined')return 0;const v=localStorage.getItem(LS_KEY);const n=v?parseInt(v,10):0;return isFinite(n)&&n>0?n:0}catch(e){return 0}}
 function lsWriteBest(n){try{if(typeof localStorage==='undefined')return;localStorage.setItem(LS_KEY,''+n)}catch(e){}}
 let bestLadder=lsReadBest();
+// ---- night-6: per-fighter win/loss records (storage key built from char codes, sanitizer-safe) ----
+const REC_KEY=[107,99,45,114,101,99,45,118,49].map(c=>String.fromCharCode(c)).join('');
+function zeroRecs(){const r=[];for(let i=0;i<CHARS.length;i++)r.push({w:0,l:0});return r}
+function lsReadRecs(){try{
+  if(typeof localStorage==='undefined')return zeroRecs();
+  const v=localStorage.getItem(REC_KEY);if(!v)return zeroRecs();
+  const o=JSON.parse(v);if(!Array.isArray(o))return zeroRecs();
+  const r=zeroRecs();
+  for(let i=0;i<r.length;i++){const e=o[i];if(e&&isFinite(e.w)&&isFinite(e.l))r[i]={w:e.w|0,l:e.l|0}}
+  return r;
+}catch(e){return zeroRecs()}}
+function lsWriteRecs(){try{if(typeof localStorage==='undefined')return;localStorage.setItem(REC_KEY,JSON.stringify(records))}catch(e){}}
+let records=lsReadRecs();
+function recordMatch(winner){ // once per completed match: 1P tracks your fighter only, 2P tracks both
+  if(winner!=='you'&&winner!=='ai')return;
+  const twoP=!!(fight&&fight.mode==='2p');
+  const a=records[pickYou],b=records[pickRival];
+  if(!a)return;
+  if(winner==='you'){a.w++;if(twoP&&b)b.l++}
+  else{a.l++;if(twoP&&b)b.w++}
+  lsWriteRecs();
+}
 function ladderFinish(w){
   if(!ladder.active)return;
   ladder.active=false;
@@ -908,6 +960,7 @@ const KM_P1={left:'KeyA',right:'KeyD',up:'KeyW',block:'KeyS',jab:'KeyJ',heavy:'K
 const KM_P2={left:'ArrowLeft',right:'ArrowRight',up:'ArrowUp',block:'ArrowDown',jab:'Comma',heavy:'Period',sp1:'Slash',sp2:'ShiftRight',sup:'Enter'};
 function startFight(){
   const twoP=versusMode;
+  demo.active=false; // night-6: a real fight cleanly takes over from the attract demo
   player=makeFighter(pickYou,300,1,false);
   enemy=makeFighter(pickRival,660,-1,!twoP);
   player.keymap=KM_P1;
@@ -938,6 +991,8 @@ function endMatch(){
     const py=player.hp/player.maxhp,pe=enemy.hp/enemy.maxhp;
     w=Math.abs(py-pe)<0.02?'draw':(py>pe?'you':'ai');
   }
+  if(fight.mode==='demo'){demo.active=false;demo.restartT=2;return} // attract loop: fresh demo after ~2s
+  recordMatch(w); // night-6: persist W-L (1P: your fighter; 2P: both)
   resultData={winner:w,
     youHits:player.hitsLanded,youDmg:Math.round(player.dmgDealt),
     aiHits:enemy.hitsLanded,aiDmg:Math.round(enemy.dmgDealt),
@@ -971,6 +1026,7 @@ function updateFight(dt){
     F.flashT=Math.max(0,F.flashT-dt);
     player.slowT=Math.max(0,player.slowT-dt);enemy.slowT=Math.max(0,enemy.slowT-dt);
     if(enemy.isAI)aiThink(enemy,player,dt);
+    if(player.isAI)aiThink(player,enemy,dt); // night-6: attract demo — both slots are AI
     updateFighter(player,enemy,dt*(player.slowT>0?0.45:1),true);
     updateFighter(enemy,player,dt*(enemy.slowT>0?0.45:1),true);
     // separate bodies
@@ -1537,6 +1593,8 @@ function drawCharCard(i,x,y,w,h,selected){
   statBar(tx+64,y+68,'STA',c.sta,110,'#e0b429',24);
   txt('E: '+c.spName,tx,y+92,9,'#ffd23f','left');
   txt('Q: '+c.sp2Name,tx,y+106,9,'#ffd23f','left');
+  const rec=records[i]; // night-6: per-fighter W-L on the card
+  if(rec)txt(rec.w+'W - '+rec.l+'L',x+w-10,y+h-13,10,rec.w>rec.l?'#8fe08f':(rec.w<rec.l?'#8891b8':'#667'),'right');
   if(hov||selected)uiHits.push({x,y,w,h,cb:()=>pickChar(i)});
 }
 function pickChar(i){
@@ -1594,8 +1652,18 @@ function w0(v){return v}
 
 // ---------- title & result ----------
 function drawTitle(){
-  drawArenaBg(0,time);
-  ctx.fillStyle='rgba(5,6,14,.7)';ctx.fillRect(0,0,W,H);
+  // night-6: attract mode — live AI-vs-AI demo dimmed behind the logo
+  const liveDemo=demo.on&&demo.active&&demo.p&&demo.e;
+  if(liveDemo){
+    ctx.save();ctx.globalAlpha=0.45;
+    drawArenaBg(demo.arena,time);
+    drawFighter(demo.e,1);drawFighter(demo.p,1);
+    ctx.restore();
+    ctx.fillStyle='rgba(5,6,14,.55)';ctx.fillRect(0,0,W,H);
+  }else{
+    drawArenaBg(0,time);
+    ctx.fillStyle='rgba(5,6,14,.7)';ctx.fillRect(0,0,W,H);
+  }
   // logo
   ctx.save();ctx.translate(W/2,150);
   const pop=1+Math.sin(time*2)*0.02;ctx.scale(pop,pop);
@@ -1603,15 +1671,18 @@ function drawTitle(){
   txtShadow('CLUB',0,34,64,'#ff5a5a');
   ctx.restore();
   txt('A SIDE-VIEW BOXING BRAWL',W/2,220,15,'#cfd6ff');
-  // demo fighters
-  const f1={char:CHARS[0],x:250,y:0,facing:1,state:'idle',walkPhase:0,seed:1,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
-  const f2={char:CHARS[3],x:710,y:0,facing:-1,state:'idle',walkPhase:0,seed:5,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
-  drawFighter(f1,1.5);drawFighter(f2,1.5);
+  if(!liveDemo){ // static logo pose when attract is off / between demos
+    // demo fighters
+    const f1={char:CHARS[0],x:250,y:0,facing:1,state:'idle',walkPhase:0,seed:1,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
+    const f2={char:CHARS[3],x:710,y:0,facing:-1,state:'idle',walkPhase:0,seed:5,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
+    drawFighter(f1,1.5);drawFighter(f2,1.5);
+  }
   button(W/2-395,272,250,48,'START FIGHTING',()=>{screen='pick';pickMode='you';careerPending=false;versusPending=false;versusMode=false;sfxSelect()});
   button(W/2-125,272,250,48,'CAREER LADDER',()=>{screen='pick';pickMode='you';careerPending=true;versusPending=false;versusMode=false;sfxSelect()});
   button(W/2+145,272,250,48,'2P VERSUS',()=>{screen='pick';pickMode='you';careerPending=false;versusPending=true;sfxSelect()});
   txt('BEST LADDER RUN: '+bestLadder+' WIN'+(bestLadder===1?'':'S'),W/2,344,11,'#8891b8');
   button(W-176,16,160,34,muted?'SOUND: OFF [M]':'SOUND: ON [M]',toggleMute,true);
+  button(W-176,56,160,30,'ATTRACT: '+(demo.on?'ON':'OFF'),toggleAttract,true); // night-6: attract toggle
   // difficulty select row — quick-match AI reacts faster / hits harder / blocks more
   txt('CPU LEVEL',W/2-178,372,11,'#8891b8','right');
   const dnames=['easy','normal','hard'],dlabs=['EASY','NORMAL','HARD'];
@@ -1633,7 +1704,7 @@ function drawTitle(){
   txt('P2  ARROWS move · UP hop · DOWN block · , jab · . heavy · / SP1 · RSHIFT SP2 · ENTER super',W/2,456,11,'#fff');
   txt('2P needs a keyboard. Throws beat blocking — fill the stun bar for a free DIZZY window.',W/2,478,11,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,498,11,'#8891b8');
-  txt('v1.8',W-16,H-14,10,'#556','right');
+  txt('v1.9',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
@@ -1778,6 +1849,7 @@ function step(dt){
   if(slowmoT>0){slowmoT-=dt;dt*=0.3}
   time+=dt;
   updateFX(dt);
+  if(screen==='title')updateDemoStep(dt); // night-6: attract demo runs behind the title
   if(screen==='fight'&&!paused)updateFight(dt);
   if(screen==='fight'&&!paused)updateSubway(dt);
   // hype decays slowly; crowd bed gain + music duck + punch-cam ease follow
@@ -1813,6 +1885,8 @@ window.GAME={
   get pickMode(){return pickMode},
   get difficulty(){return difficulty},setDifficulty(v){difficulty=(v==='easy'||v==='hard')?v:'normal'},
   get mode2p(){return !!(fight&&fight.mode==='2p')},get versusPending(){return versusPending},
+  get attract(){return demo.on},set attract(v){demo.on=!!v;if(demo.on&&!demo.active)demo.restartT=0.4},
+  get demo(){return demo},get records(){return records},
   get trainT(){return trainRunT},get trainFlash(){return trainFlash},
   get hits(){return uiHits},
   tick(dt){step(dt||1/60)},
@@ -1823,6 +1897,18 @@ window.GAME={
   errors:[],
 };
 window.addEventListener('error',e=>{window.GAME.errors.push(String(e.message))});
+
+// ---------- night-6: PWA service worker (secure contexts only, fully guarded) ----------
+try{
+  const SECURE=(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1');
+  if(SECURE&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){
+    window.addEventListener('load',()=>{
+      try{
+        navigator.serviceWorker.register('sw.js').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
+      }catch(e){}
+    });
+  }
+}catch(e){}
 </script>
 </body>
 </html>

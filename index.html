@@ -185,7 +185,7 @@ const CHARS=[
   hair:'#d42a2a',hairStyle:'mohawk',gearOn:false,beard:false,
   shirt:'bare',shirtCol:'#c68863',pant:'band',bandCol:'#1c1713',
   build:1.12,scale:1.06,
-  hp:120,power:9,speed:150,sta:90,regen:8},
+  hp:104,power:8,speed:150,sta:90,regen:8},
  {name:'SWIFT LENA',nick:'THE QUEEN OF SPEED',special:'flurry',spName:'FLASH FLURRY',
   spDesc:'Next 3 punches land way faster and way harder.',
   sp2:'phantom',sp2Name:'PHANTOM STEP',
@@ -195,17 +195,17 @@ const CHARS=[
   hair:'#f0d060',hairStyle:'ponytail',gearOn:false,beard:false,
   shirt:'tank',shirtCol:'#8a4fe0',pant:'stripe',bandCol:'#ffffff',
   build:0.86,scale:0.94,
-  hp:88,power:5,speed:235,sta:110,regen:14},
+  hp:108,power:7,speed:235,sta:110,regen:13},
  {name:'IRON IVAN',nick:'THE WALL',special:'armor',spName:'IRON STANCE',
-  spDesc:'Hardens up: 70% damage reduction for 4s.',
+  spDesc:'Hardens up: 55% damage reduction for 4s.',
   sp2:'secondwind',sp2Name:'SECOND WIND',
-  sp2Desc:'Recover 22 health on the spot.',
+  sp2Desc:'Recover 16 health on the spot.',
   super:'meteor',superName:'METEOR SLAM',
   skin:'#d9a077',trunk:'#2f6d3a',glove:'#3fa355',gear:'#1d4523',accent:'#3fa355',
   hair:'#4a3826',hairStyle:'crop',gearOn:true,beard:true,
   shirt:'tank',shirtCol:'#2f6d3a',pant:'plain',bandCol:'#12241a',
   build:1.24,scale:1.09,
-  hp:140,power:7,speed:125,sta:100,regen:9},
+  hp:128,power:7,speed:125,sta:100,regen:8},
  {name:'VIPER XIAO',nick:'THE SERPENT',special:'poison',spName:'VENOM FLOW',
   spDesc:'Coats gloves: next hits poison the rival.',
   sp2:'leech',sp2Name:'SERPENT LEECH',
@@ -215,7 +215,7 @@ const CHARS=[
   hair:'#191922',hairStyle:'bun',gearOn:false,beard:false,
   shirt:'vest',shirtCol:'#b87f1a',pant:'dots',bandCol:'#5a3c08',
   build:0.95,scale:1.0,
-  hp:96,power:6,speed:190,sta:100,regen:11},
+  hp:104,power:7,speed:190,sta:100,regen:11},
  {name:'CANNON COLE',nick:'THE LONG ARM',special:'cannon',spName:'CANNON SHOT',
   spDesc:'Fires a shockwave fist across the ring.',
   sp2:'overhand',sp2Name:'OVERHAND',
@@ -235,7 +235,7 @@ const CHARS=[
   hair:'#20202a',hairStyle:'mask',gearOn:false,beard:false,
   shirt:'vest',shirtCol:'#3a3a4a',pant:'plain',bandCol:'#15151d',
   build:0.92,scale:0.98,
-  hp:92,power:6,speed:200,sta:105,regen:12},
+  hp:110,power:8,speed:200,sta:105,regen:12},
  {name:'BRUISER BUD',nick:'THE LOCAL',special:'adrenaline',spName:'ADRENALINE',
   spDesc:'4s of +40% speed and +25% damage.',
   sp2:'sweep',sp2Name:'FLOOR SWEEP',
@@ -255,7 +255,7 @@ const CHARS=[
   hair:'#1a1a22',hairStyle:'flat',gearOn:false,beard:false,
   shirt:'vest',shirtCol:'#2a8a8a',pant:'dots',bandCol:'#0e3a3a',
   build:0.98,scale:1.0,
-  hp:98,power:6,speed:185,sta:100,regen:11},
+  hp:106,power:6,speed:185,sta:100,regen:11},
 ];
 const ARENAS=[
  {name:'SUNSET ROOFTOP',sub:'Golden hour, concrete jungle',skyTop:'#2b1a4a',skyBot:'#ff8c42',
@@ -407,14 +407,17 @@ function endTouch(e){
 cv.addEventListener('touchend',endTouch,{passive:false});
 cv.addEventListener('touchcancel',endTouch,{passive:false});
 function drawTouchChrome(){
+  // night-7: retuned cluster — effective radii (r+10) disjoint, >=4px gaps,
+  // right/bottom safe margins, clear of the HUD band (y<150) and stick zone (x<430),
+  // all buttons within thumb reach of the bottom-right pivot.
   touchBtns=[
-    {id:'jab',x:858,y:452,r:46,label:'JAB'},
-    {id:'heavy',x:858,y:340,r:46,label:'HVY'},
-    {id:'block',x:742,y:452,r:36,label:'BLK'},
-    {id:'sp',x:742,y:340,r:34,label:'SP1'},
-    {id:'sp2',x:664,y:452,r:30,label:'SP2'},
-    {id:'sup',x:664,y:340,r:30,label:'SUP'},
-    {id:'thr',x:596,y:452,r:28,label:'THR'},
+    {id:'jab',x:872,y:452,r:44,label:'JAB'},
+    {id:'heavy',x:872,y:336,r:44,label:'HVY'},
+    {id:'block',x:760,y:460,r:36,label:'BLK'},
+    {id:'sp',x:760,y:344,r:32,label:'SP1'},
+    {id:'sp2',x:664,y:460,r:30,label:'SP2'},
+    {id:'sup',x:664,y:344,r:28,label:'SUP'},
+    {id:'thr',x:584,y:460,r:26,label:'THR'},
   ];
   ctx.save();
   if(touchCtl.id!==null){
@@ -527,8 +530,8 @@ function trySpecial(f,slot){
     addParts(f.x,FLOOR-f.y-70,10,'#e8b48c',140);
     sfxRush();banner('PHANTOM!')}
   else if(sp==='armor'){f.armorT=4;sfxArmor();banner(f.char.spName+'!')}
-  else if(sp==='secondwind'){f.hp=Math.min(f.maxhp,f.hp+22);
-    addParts(f.x,FLOOR-f.y-70,12,'#8fe08f',140);addText(f.x,FLOOR-160,'+22',16,'#8fe08f');sfxArmor();banner(f.char.spName+'!')}
+  else if(sp==='secondwind'){f.hp=Math.min(f.maxhp,f.hp+16);
+    addParts(f.x,FLOOR-f.y-70,12,'#8fe08f',140);addText(f.x,FLOOR-160,'+16',16,'#8fe08f');sfxArmor();banner(f.char.spName+'!')}
   else if(sp==='poison'){f.venomT=6;sfxPoison();banner(f.char.spName+'!')}
   else if(sp==='leech'){f.leechT=6;sfxPoison();banner(f.char.spName+'!')}
   else if(sp==='cannon'){
@@ -668,7 +671,7 @@ function applyHit(att,def,p){
     hitstop=Math.max(hitstop,0.03);
     return;
   }
-  if(def.armorT>0)dmg*=0.3;
+  if(def.armorT>0)dmg*=0.45;
   if(att.combo>2)dmg*=Math.max(0.5,1-0.1*(att.combo-2)); // combo damage scaling
   def.hp-=dmg;att.dmgDealt+=dmg;
   att.meter=Math.min(100,att.meter+6);def.meter=Math.min(100,def.meter+3);
@@ -1704,7 +1707,7 @@ function drawTitle(){
   txt('P2  ARROWS move · UP hop · DOWN block · , jab · . heavy · / SP1 · RSHIFT SP2 · ENTER super',W/2,456,11,'#fff');
   txt('2P needs a keyboard. Throws beat blocking — fill the stun bar for a free DIZZY window.',W/2,478,11,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,498,11,'#8891b8');
-  txt('v1.9',W-16,H-14,10,'#556','right');
+  txt('v2.0',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
@@ -1888,7 +1891,7 @@ window.GAME={
   get attract(){return demo.on},set attract(v){demo.on=!!v;if(demo.on&&!demo.active)demo.restartT=0.4},
   get demo(){return demo},get records(){return records},
   get trainT(){return trainRunT},get trainFlash(){return trainFlash},
-  get hits(){return uiHits},
+  get hits(){return uiHits},get touchBtns(){return touchBtns},
   tick(dt){step(dt||1/60)},
   startFight,charIdx:CHARS.length,arenaIdx:ARENAS.length,
   setPick(m,y,r,a){pickMode=m;pickYou=y;pickRival=r;pickArena=a},
@@ -1904,7 +1907,7 @@ try{
   if(SECURE&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){
     window.addEventListener('load',()=>{
       try{
-        navigator.serviceWorker.register('sw.js').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
+        navigator.serviceWorker.register('sw.js?v=2').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
       }catch(e){}
     });
   }

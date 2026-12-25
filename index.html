@@ -133,6 +133,9 @@ const sfxStingStun=()=>{if(!sting('stun-rise'))return; // stun bar first fill: 3
 const sfxStreakTick=()=>{sT(1567,0.035,0.07,'square')};
 const sfxStingBest=()=>{if(!sting('new-best'))return;
   sRadio(659,0.12,0.2);setTimeout(()=>sRadio(784,0.12,0.2),110);setTimeout(()=>sRadio(988,0.12,0.2),220);setTimeout(()=>sRadio(1319,0.3,0.24),330)};
+// night-11: boss entrance sting — gold chord (G-B-D rising into G5), logged for probes
+const sfxStingBoss=()=>{if(!sting('boss-enter'))return;
+  sRadio(392,0.5,0.22);sRadio(494,0.45,0.18);sRadio(587,0.5,0.2);setTimeout(()=>sRadio(784,0.6,0.24),180)};
 const sfxOooh=()=>{ // crowd "oooh" sting on big moments
   if(!AC||muted)return;try{
     const t=AC.currentTime;
@@ -287,7 +290,18 @@ const CHARS=[
   alt:{trunk:'#8a2a5a',glove:'#d04a8a',gear:'#44122c',accent:'#d04a8a',hair:'#22121a',shirtCol:'#7a2a4a',bandCol:'#f0d0e0'},
   build:0.98,scale:1.0,
   hp:106,power:6,speed:185,sta:100,regen:11},
+ // night-11: THE CHAMPION — secret boss, index 8. NEVER in the pick grid:
+ // every player-selectable roster loop slices to ROSTER (0..7).
+ {name:'THE CHAMPION',nick:'GOLD & GLORY',special:'armor',spName:'CHAMPION AURA',
+  spDesc:'Passive: 10% damage reduction above half HP; the aura re-forges every 6s.',
+  super:'megahook',superName:'GOLDEN KNOCKOUT',
+  skin:'#d9a077',trunk:'#15151d',glove:'#ffd23f',gear:'#101018',accent:'#ffd23f',
+  hair:'#241c12',hairStyle:'crop',gearOn:true,beard:true,
+  shirt:'tank',shirtCol:'#191922',pant:'band',bandCol:'#ffd23f',
+  build:1.3,scale:1.15,
+  hp:160,power:9,speed:150,sta:120,regen:12,boss:true},
 ];
+const ROSTER=8; // night-11: player-selectable roster size — CHARS[8] (THE CHAMPION) is boss-only
 const ARENAS=[
  {name:'SUNSET ROOFTOP',sub:'Golden hour, concrete jungle',skyTop:'#2b1a4a',skyBot:'#ff8c42',
   mat:'#8a5a34',matLine:'#a8734a',rope:'#e8d9b0',post:'#3a3a4a',scenery:'city',
@@ -484,7 +498,7 @@ function makeFighter(charIdx,x,facing,isAI,altMode){
     state:'idle',t:0,walkPhase:0,
     punch:null,blockHeld:false,
     hurtT:0,invulnT:0,downT:0,ko:false,
-    armorT:0,venomT:0,poisonT:0,poisonTick:0,flurry:0,rushHit:false,
+    armorT:0,bossAuraT:0,venomT:0,poisonT:0,poisonTick:0,flurry:0,rushHit:false,
     cd1:0,cd2:0,buffT:0,leechT:0,combo:0,comboT:0,hitsLanded:0,dmgDealt:0,
     meter:0,stateT:0,slowT:0,superFlag:false,
     stunBar:0,stunStung:false,dashDir:1,throwDone:false,
@@ -687,6 +701,7 @@ function applyHit(att,def,p){
   const hx=def.x-def.facing*14,hy=FLOOR-def.y-88;
   att.hitsLanded++;
   let dmg=p.dmg*rand(0.85,1.15);
+  if(def.char.boss&&def.hp>def.maxhp*0.5)dmg*=0.9; // night-11: CHAMPION AURA passive — 10% reduction above half HP
   dmg*=(att.aiDmgMul||1); // ladder: rivals hit harder each step
   // night-8: ring-corner drama — a fighter pinned near a rope post takes +10% damage (attacker-cornered gets no bonus)
   if((def.x<130||def.x>W-130)&&!(att.x<130||att.x>W-130))dmg*=1.1;
@@ -776,6 +791,12 @@ function updateFighter(f,foe,dt,controllable){
   f.cd1=Math.max(0,f.cd1-dt);f.cd2=Math.max(0,f.cd2-dt);
   f.buffT=Math.max(0,f.buffT-dt);f.leechT=Math.max(0,f.leechT-dt);
   f.armorT=Math.max(0,f.armorT-dt);
+  // night-11: CHAMPION AURA — the boss re-forges his guard every 6s while above half HP
+  if(f.char.boss&&f.hp>f.maxhp*0.5&&!f.ko){
+    f.bossAuraT-=dt;
+    if(f.bossAuraT<=0){f.bossAuraT=6;f.armorT=Math.max(f.armorT,1);
+      addParts(f.x,FLOOR-f.y-90,10,'#ffe9a0',120);sfxArmor()}
+  }
   f.venomT=Math.max(0,f.venomT-dt);
   f.invulnT=Math.max(0,f.invulnT-dt);
   f.flashT=Math.max(0,f.flashT-dt);
@@ -903,6 +924,21 @@ function aiThink(f,foe,dt){
   const dist=Math.abs(foe.x-f.x);
   const r=Math.random();
   f.aiT=rand(0.35,0.8)*(f.aiReactMul||1);
+  // night-11: THE CHAMPION never turtles — full-aggression think table, specials/supers on cooldown
+  if(f.char.boss){
+    if(f.sta<18){f.aiMove=r<0.6?-f.facing:0;f.aiT=rand(0.4,0.8)*(f.aiReactMul||1);return}
+    if(dist>150){
+      f.aiMove=foe.x>f.x?1:-1;
+      if(r>0.92&&f.y<=0)tryHop(f);
+    }else{
+      if(r<0.28)tryPunch(f,'jab');
+      else if(r<0.52)tryPunch(f,'heavy');
+      else if(r<0.72){if(f.meter>=100&&Math.random()<(f.aiSupC||0.6))trySuper(f);else trySpecial(f,1)}
+      else if(r<0.86)tryThrow(f);
+      else{if(f.meter>=100)trySuper(f);else tryPunch(f,'heavy')}
+    }
+    return;
+  }
   // react to incoming heavy: chance to block
   if(foe.state==='punch'&&foe.punch&&foe.punch.type==='heavy'&&dist<150&&r<(f.aiBlockC||0.45)){f.aiBlockT=0.5;return}
   if(f.sta<18){f.aiMove=r<0.6?-f.facing:0;f.aiT=rand(0.4,0.8)*(f.aiReactMul||1);return}
@@ -935,9 +971,9 @@ let versusPending=false,versusMode=false;
 // ---- night-6: attract mode (AI vs AI demo fight behind the title logo) ----
 let demo={on:true,active:false,p:null,e:null,fight:null,restartT:0.8,arena:0};
 function startDemo(){
-  const a=(Math.random()*CHARS.length)|0;
-  let b=(Math.random()*CHARS.length)|0;
-  if(b===a)b=(b+1)%CHARS.length;
+  const a=(Math.random()*ROSTER)|0; // night-11: attract demo never features the boss
+  let b=(Math.random()*ROSTER)|0;
+  if(b===a)b=(b+1)%ROSTER;
   demo.p=makeFighter(a,300,1,true);
   demo.e=makeFighter(b,660,-1,true);
   demo.fight={round:1,timer:60,phase:'intro',phaseT:2.4,wins:{you:0,ai:0},banner:'',bannerT:0,flashT:0,mode:'demo'};
@@ -967,7 +1003,7 @@ function lsWriteBest(n){try{if(typeof localStorage==='undefined')return;localSto
 let bestLadder=lsReadBest();
 // ---- night-6: per-fighter win/loss records (storage key built from char codes, sanitizer-safe) ----
 const REC_KEY=[107,99,45,114,101,99,45,118,49].map(c=>String.fromCharCode(c)).join('');
-function zeroRecs(){const r=[];for(let i=0;i<CHARS.length;i++)r.push({w:0,l:0});return r}
+function zeroRecs(){const r=[];for(let i=0;i<ROSTER;i++)r.push({w:0,l:0});return r}
 function lsReadRecs(){try{
   if(typeof localStorage==='undefined')return zeroRecs();
   const v=localStorage.getItem(REC_KEY);if(!v)return zeroRecs();
@@ -996,7 +1032,7 @@ function ladderFinish(w){
   screen='ladder';
 }
 function startLadder(youIdx){
-  const others=[];for(let i=0;i<CHARS.length;i++)if(i!==youIdx)others.push(i);
+  const others=[];for(let i=0;i<ROSTER;i++)if(i!==youIdx)others.push(i); // night-11: boss is not a ladder rival
   for(let i=others.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;const t2=others[i];others[i]=others[j];others[j]=t2}
   ladder={active:true,done:false,you:youIdx,order:others,step:0,wins:0};
   careerPending=false;
@@ -1020,7 +1056,8 @@ const STRK_KEY=[107,99,45,115,116,114,107,45,118,49].map(c=>String.fromCharCode(
 function lsReadBestStreak(){try{if(typeof localStorage==='undefined')return 0;const v=localStorage.getItem(STRK_KEY);const n=v?parseInt(v,10):0;return isFinite(n)&&n>0?n:0}catch(e){return 0}}
 function lsWriteBestStreak(n){try{if(typeof localStorage==='undefined')return;localStorage.setItem(STRK_KEY,''+n)}catch(e){}}
 let bestStreak=lsReadBestStreak();
-function shuffleBag(){const b=[];for(let i=0;i<CHARS.length;i++)b.push(i);for(let i=b.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;const t=b[i];b[i]=b[j];b[j]=t}return b}
+function shuffleBag(){const b=[];for(let i=0;i<ROSTER;i++)b.push(i); // night-11: boss is not in the streak bag
+for(let i=b.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;const t=b[i];b[i]=b[j];b[j]=t}return b}
 function startStreak(youIdx){
   streak={active:true,over:false,you:youIdx,order:shuffleBag(),pos:0,wins:0,score:0,kosFight:0,newBest:false,display:0,goldT:0};
   streakPending=false;
@@ -1067,6 +1104,37 @@ function updateStreakCount(dt){ // interstitial game feel: score counts up with 
     if(Math.floor(streak.display/25)>Math.floor(prev/25))sfxStreakTick();
   }
 }
+// ---- night-11: BOSS MODE — THE CHAMPION (CHARS[8], never player-selectable) ----
+let boss={active:false,you:0};
+let bossPending=false;
+// persisted wins vs the champion — storage key built from char codes (sanitizer-safe)
+const BOSS_KEY=[107,99,45,98,111,115,115,45,119,45,118,49].map(c=>String.fromCharCode(c)).join('');
+function lsReadBossW(){try{if(typeof localStorage==='undefined')return 0;const v=localStorage.getItem(BOSS_KEY);const n=v?parseInt(v,10):0;return isFinite(n)&&n>0?n:0}catch(e){return 0}}
+function lsWriteBossW(n){try{if(typeof localStorage==='undefined')return;localStorage.setItem(BOSS_KEY,''+n)}catch(e){}}
+let bossWins=lsReadBossW();
+function startBoss(youIdx){
+  boss={active:true,you:youIdx};
+  bossPending=false;
+  pickYou=youIdx;pickRival=8; // THE CHAMPION
+  pickArena=(Math.random()*ARENAS.length)|0; // boss arena is random
+  startFight();
+  const dv=DIFFS[difficulty]||DIFFS.normal;
+  enemy.aiReactMul=0.8*dv.think; // boss think interval x0.8
+  enemy.aiDmgMul=dv.dmg;
+  enemy.aiSupC=0.6; // super gamble 0.6
+  // entrance sting: gold particle burst + chord, once (round 1)
+  addParts(enemy.x,FLOOR-90,26,'#ffd23f',300);
+  addParts(enemy.x,FLOOR-40,14,'#fff2c0',200);
+  shake=Math.max(shake,10);
+  sfxStingBoss();
+  addText(enemy.x,FLOOR-190,'THE CHAMPION',22,'#ffd23f');
+}
+function bossFinish(w){
+  boss.active=false;
+  if(w==='you'){bossWins++;lsWriteBossW(bossWins);if(resultData)resultData.bossWin=true}
+  else{if(resultData)resultData.bossLoss=true}
+  screen='result';
+}
 const KM_P1={left:'KeyA',right:'KeyD',up:'KeyW',block:'KeyS',jab:'KeyJ',heavy:'KeyK',sp1:'KeyE',sp2:'KeyQ',sup:'KeyR',throw:'KeyT'};
 const KM_P2={left:'ArrowLeft',right:'ArrowRight',up:'ArrowUp',block:'ArrowDown',jab:'Comma',heavy:'Period',sp1:'Slash',sp2:'ShiftRight',sup:'Enter'};
 function startFight(){
@@ -1105,20 +1173,21 @@ function endMatch(){
     w=Math.abs(py-pe)<0.02?'draw':(py>pe?'you':'ai');
   }
   if(fight.mode==='demo'){demo.active=false;demo.restartT=2;return} // attract loop: fresh demo after ~2s
-  recordMatch(w); // night-6: persist W-L (1P: your fighter; 2P: both)
+  if(!boss.active)recordMatch(w); // night-6: persist W-L (1P: your fighter; 2P: both); night-11: boss bouts track their own record
   resultData={winner:w,
     youHits:player.hitsLanded,youDmg:Math.round(player.dmgDealt),
     aiHits:enemy.hitsLanded,aiDmg:Math.round(enemy.dmgDealt),
     wins:{...fight.wins}};
   if(ladder.active){ladderFinish(w);return}
   if(streak.active){streakFinish(w);return} // night-10: streak runs get their own screens
+  if(boss.active){bossFinish(w);return} // night-11: boss fights get CHAMPION DEFEATED / REMAINS
   screen='result';
 }
 function resetRound(){
   for(const f of[player,enemy]){
     f.hp=f.maxhp;f.sta=f.maxsta;f.state='idle';f.punch=null;f.ko=false;
     f.y=0;f.vy=0;f.poisonT=0;f.armorT=0;f.venomT=0;f.flurry=0;f.cd1=0;f.cd2=0;f.buffT=0;f.leechT=0;
-    f.combo=0;f.invulnT=0;f.t=0;f.stunBar=0;f.stunStung=false;f.throwDone=false;
+    f.combo=0;f.invulnT=0;f.t=0;f.stunBar=0;f.stunStung=false;f.throwDone=false;f.bossAuraT=0;
   }
   player.x=300;enemy.x=660;player.facing=1;enemy.facing=-1;
   fight.timer=60;fight.phase='intro';fight.phaseT=2.4;
@@ -1561,6 +1630,14 @@ function drawFighter(f,scale){
     g.beginPath();g.moveTo(0,hipY+4);g.lineTo(lean,shY-4);g.stroke();
     g.beginPath();g.arc(hx,hy,17,0,7);g.stroke();
   }
+  // night-11: CHAMPION AURA — pale-gold body ring pulse while above half HP (distinct from armor shimmer)
+  if(f.char.boss&&f.hp>f.maxhp*0.5&&!f.ko){
+    const ap=0.5+0.5*Math.sin(time*5);
+    g.strokeStyle='rgba(255,240,190,'+(0.25+0.3*ap).toFixed(3)+')';
+    g.lineWidth=2.5;
+    g.beginPath();g.ellipse(0,hipY-24,34+ap*4,52+ap*5,0,0,7);g.stroke();
+    g.lineWidth=1;
+  }
   // venom drip
   if(f.venomT>0&&Math.floor(time*8)%2===0){
     g.fillStyle='#6fdd6f';g.beginPath();g.arc(fg.x+dir*6,fg.y+6,2.5,0,7);g.fill();
@@ -1763,6 +1840,7 @@ function drawCharCard(i,x,y,w,h,selected){
 function pickChar(i){
   if(pickMode==='you'&&careerPending){startLadder(i);return}
   if(pickMode==='you'&&streakPending){startStreak(i);return} // night-10
+  if(pickMode==='you'&&bossPending){startBoss(i);return} // night-11
   if(pickMode==='you'&&versusPending){pickYou=i;pickMode='rival';return}
   if(pickMode==='you')pickYou=i;
   else pickRival=i;
@@ -1775,12 +1853,12 @@ function pickChar(i){
 function drawPick(){
   drawArenaBg(pickArena,time);
   ctx.fillStyle='rgba(5,6,14,.78)';ctx.fillRect(0,0,W,H);
-  const title=pickMode==='you'?(careerPending?'PICK YOUR LADDER FIGHTER':(streakPending?'PICK YOUR STREAK FIGHTER':(versusPending?'2P VERSUS — PICK PLAYER 1':'PICK YOUR FIGHTER'))):(pickMode==='rival'?(versusPending?'PICK PLAYER 2 — THE CHALLENGER':'PICK YOUR RIVAL'):'PICK YOUR ARENA');
+  const title=pickMode==='you'?(careerPending?'PICK YOUR LADDER FIGHTER':(streakPending?'PICK YOUR STREAK FIGHTER':(bossPending?'PICK YOUR CHAMPION CHALLENGER':(versusPending?'2P VERSUS — PICK PLAYER 1':'PICK YOUR FIGHTER')))):((pickMode==='rival')?(versusPending?'PICK PLAYER 2 — THE CHALLENGER':'PICK YOUR RIVAL'):'PICK YOUR ARENA');
   txtShadow(title,W/2,44,30,'#ffd23f');
-  txt(pickMode==='arena'?'Last choice — where legends rise':(careerPending?'Seven rivals in shuffled order. Win all seven and the ladder is yours.':(streakPending?'Endless rivals, no repeats until all 8 are seen. They get sharper every win — one loss ends it.':(versusPending?'2P needs a keyboard — P2 runs the arrow cluster, comma / period / slash, RSHIFT and ENTER':'Eight fighters, two specials each. Choose wisely, kid.'))),W/2,72,12,'#cfd6ff');
+  txt(pickMode==='arena'?'Last choice — where legends rise':(careerPending?'Seven rivals in shuffled order. Win all seven and the ladder is yours.':(streakPending?'Endless rivals, no repeats until all 8 are seen. They get sharper every win — one loss ends it.':(bossPending?'One fighter. One night. THE CHAMPION is waiting — and he does not retreat.':(versusPending?'2P needs a keyboard — P2 runs the arrow cluster, comma / period / slash, RSHIFT and ENTER':'Eight fighters, two specials each. Choose wisely, kid.')))),W/2,72,12,'#cfd6ff');
   if(pickMode!=='arena'){
     const cw=224,ch=150,gx=12,gy=12,total=cw*4+gx*3,x0=(W-total)/2;
-    for(let i=0;i<CHARS.length;i++){
+    for(let i=0;i<ROSTER;i++){ // night-11: grid shows exactly the 8 selectable fighters
       const col=i%4,row=(i/4)|0;
       const sel=(pickMode==='you'&&pickYou===i)||(pickMode==='rival'&&pickRival===i);
       drawCharCard(i,x0+col*(cw+gx),92+row*(ch+gy),cw,ch,sel);
@@ -1810,7 +1888,7 @@ function drawPick(){
     }
   }
   // footer hints
-  txt(careerPending?'LADDER CHALLENGER: '+CHARS[pickYou].name:(streakPending?'STREAK CHALLENGER: '+CHARS[pickYou].name:(versusPending?'P1: '+CHARS[pickYou].name+'   vs   P2: '+CHARS[pickRival].name:'YOU: '+CHARS[pickYou].name+'   vs   RIVAL: '+CHARS[pickRival].name)),W/2,H-16,12,'#8891b8');
+  txt(careerPending?'LADDER CHALLENGER: '+CHARS[pickYou].name:(streakPending?'STREAK CHALLENGER: '+CHARS[pickYou].name:(bossPending?'BOSS CHALLENGE: '+CHARS[pickYou].name+'  vs  THE CHAMPION':(versusPending?'P1: '+CHARS[pickYou].name+'   vs   P2: '+CHARS[pickRival].name:'YOU: '+CHARS[pickYou].name+'   vs   RIVAL: '+CHARS[pickRival].name))),W/2,H-16,12,'#8891b8');
 }
 
 // ---------- title & result ----------
@@ -1840,11 +1918,12 @@ function drawTitle(){
     const f2={char:CHARS[3],x:710,y:0,facing:-1,state:'idle',walkPhase:0,seed:5,ko:false,invulnT:0,armorT:0,venomT:0,flashT:0,punch:null,aiBlockT:0};
     drawFighter(f1,1.5);drawFighter(f2,1.5);
   }
-  button(26,272,215,48,'START FIGHTING',()=>{screen='pick';pickMode='you';careerPending=false;streakPending=false;versusPending=false;versusMode=false;sfxSelect()});
-  button(257,272,215,48,'CAREER LADDER',()=>{screen='pick';pickMode='you';careerPending=true;streakPending=false;versusPending=false;versusMode=false;sfxSelect()});
-  button(488,272,215,48,'STREAK MODE',()=>{screen='pick';pickMode='you';careerPending=false;streakPending=true;versusPending=false;versusMode=false;sfxSelect()}); // night-10
-  button(719,272,215,48,'2P VERSUS',()=>{screen='pick';pickMode='you';careerPending=false;streakPending=false;versusPending=true;sfxSelect()});
-  txt('BEST LADDER: '+bestLadder+' WIN'+(bestLadder===1?'':'S')+'   ·   BEST STREAK: '+bestStreak,W/2,344,11,'#8891b8');
+  button(24,272,176,48,'START FIGHTING',()=>{screen='pick';pickMode='you';careerPending=false;streakPending=false;bossPending=false;versusPending=false;versusMode=false;sfxSelect()},true);
+  button(208,272,176,48,'CAREER LADDER',()=>{screen='pick';pickMode='you';careerPending=true;streakPending=false;bossPending=false;versusPending=false;versusMode=false;sfxSelect()},true);
+  button(392,272,176,48,'STREAK MODE',()=>{screen='pick';pickMode='you';careerPending=false;streakPending=true;bossPending=false;versusPending=false;versusMode=false;sfxSelect()},true); // night-10
+  button(576,272,176,48,'2P VERSUS',()=>{screen='pick';pickMode='you';careerPending=false;streakPending=false;bossPending=false;versusPending=true;sfxSelect()},true);
+  button(760,272,176,48,'BOSS FIGHT',()=>{screen='pick';pickMode='you';careerPending=false;streakPending=false;bossPending=true;versusPending=false;versusMode=false;sfxSelect()},true); // night-11
+  txt('BEST LADDER: '+bestLadder+' WIN'+(bestLadder===1?'':'S')+'   ·   BEST STREAK: '+bestStreak+'   ·   CHAMPIONS BEATEN: '+bossWins,W/2,344,11,'#8891b8');
   button(W-176,16,160,34,muted?'SOUND: OFF [M]':'SOUND: ON [M]',toggleMute,true);
   button(W-176,56,160,30,'ATTRACT: '+(demo.on?'ON':'OFF'),toggleAttract,true); // night-6: attract toggle
   // difficulty select row — quick-match AI reacts faster / hits harder / blocks more
@@ -1868,7 +1947,7 @@ function drawTitle(){
   txt('P2  ARROWS move · UP hop · DOWN block · , jab · . heavy · / SP1 · RSHIFT SP2 · ENTER super',W/2,456,11,'#fff');
   txt('2P needs a keyboard. Throws beat blocking — fill the stun bar for a free DIZZY window.',W/2,478,11,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,498,11,'#8891b8');
-  txt('v2.3',W-16,H-14,10,'#556','right');
+  txt('v2.4',W-16,H-14,10,'#556','right');
 }
 // night-10: streak interstitial — score count-up, next rival, CONTINUE via uiHits
 function drawStreakInterstitial(){
@@ -1904,6 +1983,25 @@ function drawResult(){
     txt('The streak ends here. Run it back, champ.',W/2,256,12,'#8891b8');
     drawPortraitMini(streak.you,W/2-55,276,110,120);
     button(W/2-210,420,190,48,'RUN IT BACK',()=>startStreak(streak.you));
+    button(W/2+20,420,190,48,'MENU',()=>{screen='title'});
+    return;
+  }
+  if(resultData.bossWin){ // night-11: CHAMPION DEFEATED variant
+    txtShadow('CHAMPION DEFEATED',W/2,104,52,'#ffd23f');
+    txt('THE CHAMPION FALLS — GOLD & GLORY IS YOURS',W/2,162,16,'#fff');
+    txt('CHAMPIONS BEATEN: '+bossWins,W/2,196,14,'#8891b8');
+    txt('ROUNDS  '+resultData.wins.you+' — '+resultData.wins.ai,W/2,224,15,'#cfd6ff');
+    drawPortraitMini(boss.you,W/2-55,244,110,120);
+    button(W/2-210,420,190,48,'RUN IT BACK',()=>startBoss(boss.you));
+    button(W/2+20,420,190,48,'MENU',()=>{screen='title'});
+    return;
+  }
+  if(resultData.bossLoss){ // night-11: THE CHAMPION REMAINS variant
+    txtShadow('THE CHAMPION REMAINS',W/2,104,48,'#ff5a5a');
+    txt('He stands in the gold light, unbeaten. Come back sharper.',W/2,162,14,'#8891b8');
+    txt('CHAMPIONS BEATEN: '+bossWins+'    ·    ROUNDS  '+resultData.wins.you+' — '+resultData.wins.ai,W/2,196,14,'#cfd6ff');
+    drawPortraitMini(8,W/2-55,220,110,130);
+    button(W/2-210,420,190,48,'RETRY',()=>startBoss(boss.you));
     button(W/2+20,420,190,48,'MENU',()=>{screen='title'});
     return;
   }
@@ -1977,7 +2075,7 @@ function drawPause(){
   ctx.fillStyle='rgba(5,6,14,.7)';ctx.fillRect(0,0,W,H);
   txtShadow('PAUSED',W/2,180,44,'#ffd23f');
   button(W/2-110,240,220,48,'RESUME',()=>{paused=false});
-  button(W/2-110,300,220,48,'QUIT TO MENU',()=>{paused=false;ladder.active=false;streak.active=false;screen='title'}); // night-10: quitting a streak run ends it
+  button(W/2-110,300,220,48,'QUIT TO MENU',()=>{paused=false;ladder.active=false;streak.active=false;boss.active=false;screen='title'}); // night-10/11: quitting ends streak/boss runs
 }
 
 // ---------- master draw ----------
@@ -2095,6 +2193,10 @@ window.GAME={
   get streak(){return {active:streak.active,wins:streak.wins,score:streak.score,best:bestStreak}}, // night-10
   get streakPending(){return streakPending},
   streakStart(i){startStreak(i)},streakNext(){beginStreakFight()},
+  get boss(){return {active:boss.active,you:boss.you,wins:bossWins}}, // night-11
+  get bossPending(){return bossPending},
+  bossStart(i){startBoss(i)},
+  get rosterCount(){return ROSTER}, // night-11: player-selectable fighters (grid shows exactly this many)
   get pickMode(){return pickMode},
   get difficulty(){return difficulty},setDifficulty(v){difficulty=(v==='easy'||v==='hard')?v:'normal'},
   get mode2p(){return !!(fight&&fight.mode==='2p')},get versusPending(){return versusPending},
@@ -2119,7 +2221,7 @@ try{
   if(SECURE&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){
     window.addEventListener('load',()=>{
       try{
-        navigator.serviceWorker.register('sw.js?v=5').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
+        navigator.serviceWorker.register('sw.js?v=6').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
       }catch(e){}
     });
   }

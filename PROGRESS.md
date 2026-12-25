@@ -26,6 +26,8 @@ Guard: if `/Users/vinnie/boxing-game/.nightlock` exists and is <20 min old, anot
 
 ## Backlog (next overnight batches, in order)
 - **night-7:** balance pass using probe data (hit damage/duration tables), bughunt sweep across all 8x8 matchups, touch layout tuning for small phones, README.md.
+- **night-8:** game-feel polish: per-weapon hitstop/shake tuning, ring-corner drama (cornered fighters get rope-shove visual + slight dmg bonus), announcer-style SFX stings (round start, KD count feel), extra trunks patterns + rival palette swaps.
+- **night-9:** final QA sweep: full screen-flow regression (title→pick→arena→fight→result→rematch, career, 2P, ladder), perf probe (frame time under load), dead-code cleanup, PROGRESS.md final overnight summary.
 - **polish passes:** anything still buggy or flat after the backlog; consider hit-stop feel, ring-corner drama, announcer-style SFX stings, more trunks patterns, palette swaps.
 
 ## Notes for the night agent

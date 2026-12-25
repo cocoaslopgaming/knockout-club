@@ -110,6 +110,26 @@ const sfxArmor=()=>{sT(320,0.4,0.2,'triangle');sT(480,0.4,0.15,'triangle');sT(64
 const sfxPoison=()=>{sT(700,0.15,0.2,'sine',200);setTimeout(()=>sT(500,0.15,0.15,'sine',150),90)};
 const sfxSelect=()=>{sT(660,0.08,0.2,'square');setTimeout(()=>sT(880,0.1,0.2,'square'),70)};
 const sfxCount=(n)=>{sT(440+n*40,0.12,0.25,'square')};
+const sfxThud=()=>{sN(0.22,140,0.9,0.55,'lowpass');sT(60,0.28,0.5,'sine',32)}; // night-8: throw lands with a heavy thud
+// night-8: announcer-style stings — radio-filtered synth stings (bandpass ~1.4k + squelch), logged for probes
+let stingLog=[];
+function sting(id){if(!AC||muted)return false;stingLog.push(id);if(stingLog.length>60)stingLog.shift();return true}
+function sRadio(freq,dur,vol,slideTo){ // radio-announcer tone: bandpassed square through a narrow window
+  if(!AC)return;try{
+  const t=AC.currentTime;
+  const o=AC.createOscillator();o.type='square';o.frequency.setValueAtTime(freq,t);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=1400;f.Q.value=2.2;
+  const g=AC.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(f);f.connect(g);g.connect(master);o.start(t);o.stop(t+dur+0.02);
+  }catch(e){}
+}
+const sfxStingRing=()=>{if(!sting('round-ding'))return; // round start: 'ding ding'
+  sN(0.05,1900,3,0.05);sRadio(1245,0.1,0.22);setTimeout(()=>sRadio(1245,0.14,0.22),160)};
+const sfxStingKO=()=>{if(!sting('ko-big'))return; // KO: big-hit noise + power chord
+  sN(0.3,260,1,0.5,'lowpass');sRadio(110,0.5,0.26,55);sRadio(164,0.45,0.17);sRadio(220,0.4,0.14)};
+const sfxStingStun=()=>{if(!sting('stun-rise'))return; // stun bar first fill: 3-note rising sting
+  sRadio(523,0.1,0.2);setTimeout(()=>sRadio(659,0.1,0.2),100);setTimeout(()=>sRadio(784,0.18,0.22),200)};
 const sfxOooh=()=>{ // crowd "oooh" sting on big moments
   if(!AC||muted)return;try{
     const t=AC.currentTime;
@@ -184,6 +204,7 @@ const CHARS=[
   skin:'#c68863',trunk:'#b32626',glove:'#e04343',gear:'#7a1a1a',accent:'#e04343',
   hair:'#d42a2a',hairStyle:'mohawk',gearOn:false,beard:false,
   shirt:'bare',shirtCol:'#c68863',pant:'band',bandCol:'#1c1713',
+  alt:{trunk:'#1a2a4a',glove:'#4a7ae0',gear:'#0e1a30',accent:'#4a7ae0',hair:'#2a3a5a',shirtCol:'#1a2a4a',bandCol:'#e8e8f0'},
   build:1.12,scale:1.06,
   hp:104,power:8,speed:150,sta:90,regen:8},
  {name:'SWIFT LENA',nick:'THE QUEEN OF SPEED',special:'flurry',spName:'FLASH FLURRY',
@@ -194,6 +215,7 @@ const CHARS=[
   skin:'#e8b48c',trunk:'#7a3fd1',glove:'#a05df0',gear:'#4a2580',accent:'#a05df0',
   hair:'#f0d060',hairStyle:'ponytail',gearOn:false,beard:false,
   shirt:'tank',shirtCol:'#8a4fe0',pant:'stripe',bandCol:'#ffffff',
+  alt:{trunk:'#d14a8a',glove:'#f07ab0',gear:'#802a55',accent:'#f07ab0',hair:'#f0a0c0',shirtCol:'#d14a8a',bandCol:'#ffd0e0'},
   build:0.86,scale:0.94,
   hp:108,power:7,speed:235,sta:110,regen:13},
  {name:'IRON IVAN',nick:'THE WALL',special:'armor',spName:'IRON STANCE',
@@ -204,6 +226,7 @@ const CHARS=[
   skin:'#d9a077',trunk:'#2f6d3a',glove:'#3fa355',gear:'#1d4523',accent:'#3fa355',
   hair:'#4a3826',hairStyle:'crop',gearOn:true,beard:true,
   shirt:'tank',shirtCol:'#2f6d3a',pant:'plain',bandCol:'#12241a',
+  alt:{trunk:'#3a4a5a',glove:'#6a8aa0',gear:'#1a2530',accent:'#6a8aa0',hair:'#2a2a2a',shirtCol:'#3a4a5a',bandCol:'#c0c8d0'},
   build:1.24,scale:1.09,
   hp:128,power:7,speed:125,sta:100,regen:8},
  {name:'VIPER XIAO',nick:'THE SERPENT',special:'poison',spName:'VENOM FLOW',
@@ -214,6 +237,7 @@ const CHARS=[
   skin:'#e0c09a',trunk:'#c78a1e',glove:'#f0b429',gear:'#8a5f10',accent:'#f0b429',
   hair:'#191922',hairStyle:'bun',gearOn:false,beard:false,
   shirt:'vest',shirtCol:'#b87f1a',pant:'dots',bandCol:'#5a3c08',
+  alt:{trunk:'#1a7a4a',glove:'#3fc07a',gear:'#0e4527',accent:'#3fc07a',hair:'#0e2a1a',shirtCol:'#1a7a4a',bandCol:'#a0f0c0'},
   build:0.95,scale:1.0,
   hp:104,power:7,speed:190,sta:100,regen:11},
  {name:'CANNON COLE',nick:'THE LONG ARM',special:'cannon',spName:'CANNON SHOT',
@@ -224,6 +248,7 @@ const CHARS=[
   skin:'#b97a54',trunk:'#245a8a',glove:'#3f8ae0',gear:'#123a5a',accent:'#3f8ae0',
   hair:'#3a2a1a',hairStyle:'bandana',gearOn:false,beard:false,
   shirt:'bare',shirtCol:'#b97a54',pant:'stripe',bandCol:'#0e2a44',
+  alt:{trunk:'#8a2434',glove:'#e04a5a',gear:'#4a1018',accent:'#e04a5a',hair:'#2a1a12',shirtCol:'#8a2434',bandCol:'#f0c0c8'},
   build:1.05,scale:1.02,
   hp:104,power:8,speed:165,sta:95,regen:10},
  {name:'MASQUE MITZ',nick:'THE GHOST MASK',special:'counter',spName:'COUNTER FEINT',
@@ -233,7 +258,8 @@ const CHARS=[
   super:'thousand',superName:'THOUSAND HANDS',
   skin:'#d8b894',trunk:'#5a5a6a',glove:'#c0c0d0',gear:'#2a2a3a',accent:'#c0c0d0',
   hair:'#20202a',hairStyle:'mask',gearOn:false,beard:false,
-  shirt:'vest',shirtCol:'#3a3a4a',pant:'plain',bandCol:'#15151d',
+  shirt:'vest',shirtCol:'#3a3a4a',pant:'star',bandCol:'#15151d',
+  alt:{trunk:'#6a3a8a',glove:'#a06ad0',gear:'#2a1540',accent:'#a06ad0',hair:'#1a1026',shirtCol:'#4a2a5a',bandCol:'#e0d0f0'},
   build:0.92,scale:0.98,
   hp:110,power:8,speed:200,sta:105,regen:12},
  {name:'BRUISER BUD',nick:'THE LOCAL',special:'adrenaline',spName:'ADRENALINE',
@@ -244,6 +270,7 @@ const CHARS=[
   skin:'#caa06a',trunk:'#c05a2a',glove:'#e07a3f',gear:'#6a3416',accent:'#e07a3f',
   hair:'#8a6a4a',hairStyle:'afro',gearOn:false,beard:false,
   shirt:'tank',shirtCol:'#a04a2a',pant:'check',bandCol:'#3a2413',
+  alt:{trunk:'#2a6a8a',glove:'#4a9ac0',gear:'#123244',accent:'#4a9ac0',hair:'#5a4a3a',shirtCol:'#2a5a7a',bandCol:'#d0e8f0'},
   build:1.15,scale:1.05,
   hp:126,power:7,speed:140,sta:105,regen:9},
  {name:'DISCO DANO',nick:'THE FLOOR IS Yours',special:'disco',spName:'DISCO DAZE',
@@ -253,7 +280,8 @@ const CHARS=[
   super:'finale',superName:'DISCO FINALE',
   skin:'#8a5a3a',trunk:'#2aa0a0',glove:'#3fd0d0',gear:'#0e5a5a',accent:'#3fd0d0',
   hair:'#1a1a22',hairStyle:'flat',gearOn:false,beard:false,
-  shirt:'vest',shirtCol:'#2a8a8a',pant:'dots',bandCol:'#0e3a3a',
+  shirt:'vest',shirtCol:'#2a8a8a',pant:'flame',bandCol:'#0e3a3a',
+  alt:{trunk:'#8a2a5a',glove:'#d04a8a',gear:'#44122c',accent:'#d04a8a',hair:'#22121a',shirtCol:'#7a2a4a',bandCol:'#f0d0e0'},
   build:0.98,scale:1.0,
   hp:106,power:6,speed:185,sta:100,regen:11},
 ];
@@ -442,8 +470,10 @@ function drawTouchChrome(){
 
 // ---------- fighters ----------
 let player=null,enemy=null;
-function makeFighter(charIdx,x,facing,isAI){
-  const c=CHARS[charIdx];
+function makeFighter(charIdx,x,facing,isAI,altMode){
+  const base=CHARS[charIdx];
+  // night-8: rival slot fights in the alt palette so mirror/2P matches look distinct
+  const c=(altMode&&base.alt)?Object.assign({},base,base.alt):base;
   return {
     char:c,charIdx,x,y:0,vy:0,facing,isAI,seed:Math.random()*10,
     hp:c.hp,maxhp:c.hp,hpGhost:c.hp,
@@ -454,7 +484,7 @@ function makeFighter(charIdx,x,facing,isAI){
     armorT:0,venomT:0,poisonT:0,poisonTick:0,flurry:0,rushHit:false,
     cd1:0,cd2:0,buffT:0,leechT:0,combo:0,comboT:0,hitsLanded:0,dmgDealt:0,
     meter:0,stateT:0,slowT:0,superFlag:false,
-    stunBar:0,dashDir:1,throwDone:false,
+    stunBar:0,stunStung:false,dashDir:1,throwDone:false,
     aiT:0.5,aiMove:0,aiBlockT:0,aiReactMul:1,aiDmgMul:1,aiBlockC:0.45,aiSupC:0.4,
     keymap:null,tapDir:0,tapT:-9,
     flashT:0,
@@ -536,12 +566,12 @@ function trySpecial(f,slot){
   else if(sp==='leech'){f.leechT=6;sfxPoison();banner(f.char.spName+'!')}
   else if(sp==='cannon'){
     projectiles.push({x:f.x+f.facing*34,y:FLOOR-f.y-84,vx:f.facing*430,
-      owner:f,dmg:9+f.char.power*0.9,life:1.7,t:0,delay:0});
+      owner:f,dmg:9+f.char.power*0.9,life:1.7,t:0,delay:0,sp:true});
     sfxHeavy();banner(f.char.spName+'!')}
   else if(sp==='overhand'){
     f.state='punch';f.t=0;
     f.punch={type:'heavy',t:0,hitDone:false,windup:0.5,active:0.1,recover:0.45,
-      reach:126,dmg:(9+f.char.power*1.5)*1.7,kd:true};
+      reach:126,dmg:(9+f.char.power*1.5)*1.7,kd:true,sp:true};
     sfxWhiff();banner(f.char.spName+'!')}
   else if(sp==='counter'){f.state='counter';f.t=1.6;f.stateT=0;
     addParts(f.x,FLOOR-f.y-70,10,'#ffd23f',120);sfxArmor();banner(f.char.spName+'!')}
@@ -555,11 +585,11 @@ function trySpecial(f,slot){
   else if(sp==='sweep'){
     f.state='punch';f.t=0;
     f.punch={type:'sweep',t:0,hitDone:false,windup:0.16,active:0.08,recover:0.3,
-      reach:94,dmg:6+f.char.power*0.5,kd:true,low:true};
+      reach:94,dmg:6+f.char.power*0.5,kd:true,low:true,sp:true};
     sfxWhiff();banner(f.char.spName+'!')}
   else if(sp==='disco'){
     if(dist<115&&(foe.x-f.x)*f.facing>0&&foe.state!=='down'&&foe.state!=='ko'){
-      applyHit(f,foe,{type:'jab',reach:120,dmg:4});
+      applyHit(f,foe,{type:'jab',reach:120,dmg:4,sp:true});
       if(foe.state!=='down'&&foe.state!=='ko'){
         foe.state='stun';foe.t=1.0;foe.punch=null;
         addText(foe.x,FLOOR-170,'DIZZY!',18,'#3fd0d0');
@@ -583,28 +613,28 @@ function trySuper(f){
   hype=Math.min(100,hype+12);if(hype>55)sfxOooh();
   const id=f.char.super;
   if(id==='megahook'){
-    if(dist<160&&alive)applyHit(f,foe,{type:'heavy',reach:165,dmg:(9+f.char.power*1.5)*2.2,kd:true});
+    if(dist<160&&alive)applyHit(f,foe,{type:'heavy',reach:165,dmg:(9+f.char.power*1.5)*2.2,kd:true,sup:true});
   }else if(id==='timeslip'){
     if(alive){foe.slowT=2.5;addParts(foe.x,FLOOR-foe.y-80,14,'#a05df0',160);
       addText(foe.x,FLOOR-170,'SLOWED!',16,'#a05df0')}
     f.flurry=5;
   }else if(id==='meteor'){
     f.armorT=1.5;shake=14;
-    if(dist<140&&alive)applyHit(f,foe,{type:'heavy',reach:145,dmg:(9+f.char.power*1.5)*1.6,kd:true});
+    if(dist<140&&alive)applyHit(f,foe,{type:'heavy',reach:145,dmg:(9+f.char.power*1.5)*1.6,kd:true,sup:true});
   }else if(id==='storm'){
     if(alive){foe.poisonT=6;foe.poisonTick=0;
-      applyHit(f,foe,{type:'heavy',reach:140,dmg:(9+f.char.power*1.5)*1.0})}
+      applyHit(f,foe,{type:'heavy',reach:140,dmg:(9+f.char.power*1.5)*1.0,sup:true})}
     f.leechT=6;
   }else if(id==='barrage'){
     for(let i=0;i<3;i++)projectiles.push({x:f.x+f.facing*34,y:FLOOR-f.y-84,vx:f.facing*430,
-      owner:f,dmg:7+f.char.power*0.7,life:1.8,t:0,delay:i*0.13});
+      owner:f,dmg:7+f.char.power*0.7,life:1.8,t:0,delay:i*0.13,sup:true});
   }else if(id==='thousand'){
     f.state='counter';f.t=2.4;f.stateT=0;f.flurry=5;
   }else if(id==='dozer'){
     f.state='special';f.t=0;f.rushHit=false;f.superFlag=true;
   }else if(id==='finale'){
     if(alive){
-      applyHit(f,foe,{type:'heavy',reach:150,dmg:(9+f.char.power*1.5)*1.2});
+      applyHit(f,foe,{type:'heavy',reach:150,dmg:(9+f.char.power*1.5)*1.2,sup:true});
       if(foe.hp>0&&!foe.ko){foe.state='stun';foe.t=1.6;foe.punch=null}
       addParts(foe.x,FLOOR-foe.y-90,18,'#3fd0d0',200);
     }
@@ -613,6 +643,7 @@ function trySuper(f){
 
 // ---------- combat ----------
 let hitstop=0,shake=0,slowmoT=0;
+let cornerShown=false,cornerPulse=0; // night-8: ring-corner drama — once-per-round CORNER! pulse
 let subwayT=0,trainRunT=-1,trainFlash=0;
 let hype=0,camZoom=1,koCamX=W/2,koCamY=H/2;
 const parts=[],floats=[];const projectiles=[];
@@ -654,6 +685,8 @@ function applyHit(att,def,p){
   att.hitsLanded++;
   let dmg=p.dmg*rand(0.85,1.15);
   dmg*=(att.aiDmgMul||1); // ladder: rivals hit harder each step
+  // night-8: ring-corner drama — a fighter pinned near a rope post takes +10% damage (attacker-cornered gets no bonus)
+  if((def.x<130||def.x>W-130)&&!(att.x<130||att.x>W-130))dmg*=1.1;
   const heavy=p.type==='heavy'||att.state==='special';
   // venom coating
   if(att.venomT>0&&def.poisonT<=0){def.poisonT=4;def.poisonTick=0;addText(def.x,FLOOR-160,'POISONED',13,'#6fdd6f');att.venomT=0}
@@ -683,10 +716,25 @@ function applyHit(att,def,p){
   hype=Math.min(100,hype+(heavy?5:2)+Math.min(5,att.combo*0.8)); // crowd feeds on clean exchanges
   if(hype>55&&(heavy||p.kd)&&Math.random()<0.5)sfxOooh();
   def.flashT=0.12;
-  addParts(hx,hy,heavy?14:8,heavy?'#ffd23f':'#fff',heavy?220:150);
   addText(hx,hy-24,Math.round(dmg)+'',heavy?20:15,heavy?'#ffd23f':'#fff');
-  if(heavy){sfxHeavy();shake=Math.max(shake,9);hitstop=Math.max(hitstop,0.09)}
-  else{sfxJab();shake=Math.max(shake,4);hitstop=Math.max(hitstop,0.05)}
+  // night-8: per-weapon hit feel — distinct hitstop/shake/particle recipes per tier
+  const tier=p.grab?'throw':(p.sup?'super':((p.sp||att.state==='special')?'special':(heavy?'heavy':'jab')));
+  if(tier==='throw'){ // throw: heavy thud + dust, no sparks
+    sfxThud();shake=Math.max(shake,11);hitstop=Math.max(hitstop,0.10);
+    addParts(hx,hy,10,'#c9b090',110);addParts(def.x,FLOOR-4,8,'#a89070',60);
+  }else if(tier==='super'){
+    sfxHeavy();shake=Math.max(shake,16);hitstop=Math.max(hitstop,0.18);
+    addParts(hx,hy,20,'#ffd23f',300);addParts(hx,hy,12,'#fff',420); // spark bursts
+  }else if(tier==='special'){
+    sfxHeavy();shake=Math.max(shake,13);hitstop=Math.max(hitstop,0.13);
+    addParts(hx,hy,16,'#ffd23f',260);addParts(hx,hy,10,'#fff',360);
+  }else if(tier==='heavy'){
+    sfxHeavy();shake=Math.max(shake,12);hitstop=Math.max(hitstop,0.12);
+    addParts(hx,hy,14,'#ffd23f',230);addParts(hx,hy,8,'#fff',330); // spark burst
+  }else{
+    sfxJab();shake=Math.max(shake,5);hitstop=Math.max(hitstop,0.045);
+    addParts(hx,hy,8,'#fff',150);
+  }
   // knockdown / KO
   if(def.hp<=0){def.hp=0;koFighter(def,att);return}
   if(def.state==='special')return; // charging specials eat the hit and keep going
@@ -701,6 +749,8 @@ function applyHit(att,def,p){
     addText(def.x,FLOOR-175,'DIZZY!',20,'#ffd23f');
     addParts(def.x,FLOOR-def.y-110,12,'#ffd23f',160);
     sfxArmor();
+    // night-8: announcer sting on the FIRST stun-bar fill of the round
+    if(!def.stunStung){def.stunStung=true;sfxStingStun();}
   }
 }
 function knockDown(def){
@@ -712,7 +762,7 @@ function knockDown(def){
 }
 function koFighter(def,att){
   def.ko=true;def.state='ko';
-  sfxKO();shake=16;hitstop=0.25;slowmoT=1.1;
+  sfxKO();sfxStingKO();shake=16;hitstop=0.25;slowmoT=1.1;
   hype=100;sfxOooh();
   koCamX=def.x;koCamY=FLOOR-def.y-90; // punch-cam locks onto the falling fighter
   addParts(def.x,FLOOR-90,24,'#ffd23f',280);
@@ -776,7 +826,7 @@ function updateFighter(f,foe,dt,controllable){
     if(dist>86&&f.t<0.55){f.x+=dir*430*dt;f.x=clamp(f.x,70,W-70)}
     else if(!f.rushHit){
       f.rushHit=true;
-      resolveHit(f,foe,{type:'heavy',reach:120,dmg:(12+f.char.power*1.8)*rand(0.9,1.1)*(f.superFlag?1.5:1)});
+      resolveHit(f,foe,{type:'heavy',reach:120,dmg:(12+f.char.power*1.8)*rand(0.9,1.1)*(f.superFlag?1.5:1),sup:f.superFlag||undefined});
       if(f.superFlag){if(foe.hp>0&&!foe.ko&&foe.state!=='down')knockDown(foe)}
       else knockCheckRush(f,foe);
     }
@@ -965,7 +1015,7 @@ function startFight(){
   const twoP=versusMode;
   demo.active=false; // night-6: a real fight cleanly takes over from the attract demo
   player=makeFighter(pickYou,300,1,false);
-  enemy=makeFighter(pickRival,660,-1,!twoP);
+  enemy=makeFighter(pickRival,660,-1,!twoP,true); // rival slot: alt palette
   player.keymap=KM_P1;
   enemy.keymap=twoP?KM_P2:null;
   const dv=DIFFS[difficulty]||DIFFS.normal;
@@ -973,10 +1023,11 @@ function startFight(){
   fight={round:1,timer:60,phase:'intro',phaseT:2.4,wins:{you:0,ai:0},banner:'',bannerT:0,flashT:0,mode:twoP?'2p':'1p'};
   parts.length=0;floats.length=0;shake=0;hitstop=0;paused=false;projectiles.length=0;
   hype=0;camZoom=1;subwayT=0;trainRunT=-1;trainFlash=0;
+  cornerShown=false;cornerPulse=0; // night-8: corner drama re-arms each match
   touchCtl.id=null;touchCtl.mx=0;touchCtl.block=false;touchCtl.btns={};
   screen='fight';
   startMusic(pickArena);
-  sfxBell();
+  sfxBell();sfxStingRing();
 }
 function endRound(winner,how){
   if(fight.phase==='roundend'||fight.phase==='over')return;
@@ -1007,11 +1058,12 @@ function resetRound(){
   for(const f of[player,enemy]){
     f.hp=f.maxhp;f.sta=f.maxsta;f.state='idle';f.punch=null;f.ko=false;
     f.y=0;f.vy=0;f.poisonT=0;f.armorT=0;f.venomT=0;f.flurry=0;f.cd1=0;f.cd2=0;f.buffT=0;f.leechT=0;
-    f.combo=0;f.invulnT=0;f.t=0;f.stunBar=0;f.throwDone=false;
+    f.combo=0;f.invulnT=0;f.t=0;f.stunBar=0;f.stunStung=false;f.throwDone=false;
   }
   player.x=300;enemy.x=660;player.facing=1;enemy.facing=-1;
   fight.timer=60;fight.phase='intro';fight.phaseT=2.4;
-  sfxBell();
+  cornerShown=false;cornerPulse=0; // night-8: CORNER! pulse is once per round
+  sfxBell();sfxStingRing();
 }
 function updateFight(dt){
   const F=fight;
@@ -1039,6 +1091,12 @@ function updateFight(dt){
       player.x=clamp(player.x-push,70,W-70);
       enemy.x=clamp(enemy.x+push,70,W-70);
     }
+    // night-8: corner drama — first pin near a rope post this round pulses CORNER!
+    if(!cornerShown){
+      for(const f of[player,enemy]){
+        if(f.x<130||f.x>W-130){cornerShown=true;cornerPulse=1;break}
+      }
+    }
     // projectiles
     for(let i=projectiles.length-1;i>=0;i--){const pr=projectiles[i];
       if(pr.delay>0){pr.delay-=dt;continue}
@@ -1047,7 +1105,7 @@ function updateFight(dt){
       if(pr.t>pr.life||pr.x<40||pr.x>W-40){projectiles.splice(i,1);continue}
       if(Math.abs(pr.x-pfoe.x)<34&&pfoe.y<=24&&pfoe.invulnT<=0){
         projectiles.splice(i,1);
-        applyHit(pr.owner,pfoe,{type:'heavy',dmg:pr.dmg});
+        applyHit(pr.owner,pfoe,{type:'heavy',dmg:pr.dmg,sp:pr.sp,sup:pr.sup});
       }
     }
     F.timer-=dt;
@@ -1090,6 +1148,7 @@ function updateFX(dt){
     f.t-=dt;f.y-=40*dt;
     if(f.t<=0)floats.splice(i,1)}
   shake=Math.max(0,shake-dt*30);
+  cornerPulse=Math.max(0,cornerPulse-dt*0.8); // night-8: CORNER! tint decays over ~1.2s
 }
 
 // ---------- crowd ----------
@@ -1203,13 +1262,36 @@ function drawArenaBg(idx,t){
   ctx.strokeStyle='rgba(255,255,255,.12)';ctx.strokeRect(60,448,W-120,62);
   txt('KNOCKOUT CLUB',W/2,480,15,'rgba(255,255,255,.18)');
   // posts + back ropes
+  // night-8: ring-corner drama — a fighter pinned near a post flexes it and bows the ropes
+  let pressL=0,pressR=0;
+  if(screen==='fight'&&player&&enemy){
+    for(const f of[player,enemy]){
+      if(f.x<130)pressL=Math.max(pressL,clamp(130-f.x,0,60));
+      if(f.x>W-130)pressR=Math.max(pressR,clamp(f.x-(W-130),0,60));
+    }
+  }
   ctx.fillStyle=a.post;
-  ctx.fillRect(56,270,14,200);ctx.fillRect(W-70,270,14,200);
+  ctx.save();
+  if(pressL>0){ctx.translate(63,470);ctx.rotate(pressL*0.005);ctx.translate(-63,-470);}
+  ctx.fillRect(56,270,14,200);
+  ctx.restore();
+  ctx.save();
+  if(pressR>0){ctx.translate(W-63,470);ctx.rotate(-pressR*0.005);ctx.translate(-(W-63),-470);}
+  ctx.fillRect(W-70,270,14,200);
+  ctx.restore();
   ctx.fillStyle='#c0392b';ctx.fillRect(52,262,22,16);ctx.fillRect(W-74,262,22,16);
   ctx.strokeStyle=a.rope;ctx.lineWidth=4;
   for(const ry of [300,336,372]){
     ctx.beginPath();ctx.moveTo(63,ry);
     ctx.quadraticCurveTo(W/2,ry+6,W-63,ry);ctx.stroke();
+    if(pressL>0){ // rope segment bows toward the cornered fighter
+      ctx.beginPath();ctx.moveTo(63,ry);
+      ctx.quadraticCurveTo(63+pressL*1.1,ry+pressL*0.45,63+pressL*2.1,ry+pressL*0.2);ctx.stroke();
+    }
+    if(pressR>0){
+      ctx.beginPath();ctx.moveTo(W-63,ry);
+      ctx.quadraticCurveTo(W-63-pressR*1.1,ry+pressR*0.45,W-63-pressR*2.1,ry+pressR*0.2);ctx.stroke();
+    }
   }
   ctx.lineWidth=1;
 }
@@ -1277,6 +1359,22 @@ function drawFighter(f,scale){
       g.beginPath();g.moveTo(gx2,-4);g.lineTo(gx2,9);g.stroke()}
     for(let gy2=-1;gy2<9;gy2+=5){
       g.beginPath();g.moveTo(-tw*0.5,gy2);g.lineTo(tw*0.5,gy2);g.stroke()}
+  }else if(c.pant==='flame'){
+    // night-8: flame — warm gradient-ish stripes rising from the waistband
+    const fc=[shade(c.trunk,30),shade(c.trunk,60),'#ffd23f'];
+    for(let i=0;i<3;i++){
+      g.fillStyle=fc[i];
+      const bx=-tw*0.45+i*tw*0.32;
+      g.beginPath();g.moveTo(bx,9);
+      g.quadraticCurveTo(bx+2,2-i*2,bx+4,-4-i*2);
+      g.quadraticCurveTo(bx+6,2-i*2,bx+8,9);g.closePath();g.fill();
+    }
+  }else if(c.pant==='star'){
+    // night-8: star — dot arrangement (5-point scatter + center)
+    g.fillStyle=shade(c.trunk,55);
+    const pts=[[-tw*0.3,1],[0,-3],[tw*0.3,1],[-tw*0.15,6],[tw*0.15,6]];
+    for(const p of pts){g.fillRect(p[0]-1.5,p[1]-1.5,3,3);}
+    g.fillStyle='#ffd23f';g.fillRect(-1.5,0,3,3);
   }
   g.restore();
   // ---- head ----
@@ -1707,7 +1805,7 @@ function drawTitle(){
   txt('P2  ARROWS move · UP hop · DOWN block · , jab · . heavy · / SP1 · RSHIFT SP2 · ENTER super',W/2,456,11,'#fff');
   txt('2P needs a keyboard. Throws beat blocking — fill the stun bar for a free DIZZY window.',W/2,478,11,'#8891b8');
   txt('TOUCH: left stick moves (swipe up = hop) · right buttons JAB / HVY / BLK / SP1 / SP2 / SUP / THR',W/2,498,11,'#8891b8');
-  txt('v2.0',W-16,H-14,10,'#556','right');
+  txt('v2.1',W-16,H-14,10,'#556','right');
 }
 function drawResult(){
   drawArenaBg(pickArena,time);
@@ -1838,6 +1936,11 @@ function draw(){
   }
   ctx.globalAlpha=1;
   ctx.restore();
+  if(cornerPulse>0){ // night-8: subtle CORNER! tint pulse (once per round, on first pin)
+    ctx.fillStyle='rgba(255,70,50,'+(cornerPulse*0.09).toFixed(3)+')';
+    ctx.fillRect(0,0,W,H);
+    txtShadow('CORNER!',W/2,150,24,'rgba(255,130,90,'+clamp(cornerPulse*1.6,0,1).toFixed(2)+')');
+  }
   if(pickArena===3&&trainFlash>0){ // headlight wash across the ring
     ctx.fillStyle='rgba(255,244,210,'+(clamp(trainFlash,0,0.55)*0.5).toFixed(3)+')';
     ctx.fillRect(0,0,W,H);
@@ -1849,12 +1952,16 @@ function draw(){
 
 // ---------- main loop ----------
 function step(dt){
+  const raw=dt; // night-8: hitstop decays in REAL time so KO slow-mo doesn't stretch the freeze
   if(slowmoT>0){slowmoT-=dt;dt*=0.3}
   time+=dt;
   updateFX(dt);
-  if(screen==='title')updateDemoStep(dt); // night-6: attract demo runs behind the title
-  if(screen==='fight'&&!paused)updateFight(dt);
-  if(screen==='fight'&&!paused)updateSubway(dt);
+  // night-8: hitstop is now consumed — while >0 the world freezes (that IS the punch); FX keep animating
+  const frozen=hitstop>0;
+  if(frozen)hitstop=Math.max(0,hitstop-raw);
+  if(screen==='title'&&!frozen)updateDemoStep(dt); // night-6: attract demo runs behind the title
+  if(screen==='fight'&&!paused&&!frozen)updateFight(dt);
+  if(screen==='fight'&&!paused&&!frozen)updateSubway(dt);
   // hype decays slowly; crowd bed gain + music duck + punch-cam ease follow
   hype=Math.max(0,hype-5*dt);
   try{if(crowdGain)crowdGain.gain.value=0.035+hype*0.0009}catch(e){}
@@ -1891,6 +1998,8 @@ window.GAME={
   get attract(){return demo.on},set attract(v){demo.on=!!v;if(demo.on&&!demo.active)demo.restartT=0.4},
   get demo(){return demo},get records(){return records},
   get trainT(){return trainRunT},get trainFlash(){return trainFlash},
+  get cornerPulse(){return cornerPulse},get cornerShown(){return cornerShown},
+  get stings(){return stingLog},get hitstopAmt(){return hitstop},get shakeAmt(){return shake},
   get hits(){return uiHits},get touchBtns(){return touchBtns},
   tick(dt){step(dt||1/60)},
   startFight,charIdx:CHARS.length,arenaIdx:ARENAS.length,
@@ -1907,7 +2016,7 @@ try{
   if(SECURE&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){
     window.addEventListener('load',()=>{
       try{
-        navigator.serviceWorker.register('sw.js?v=2').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
+        navigator.serviceWorker.register('sw.js?v=3').then(r=>{try{r.update()}catch(e){}}).catch(()=>{});
       }catch(e){}
     });
   }
